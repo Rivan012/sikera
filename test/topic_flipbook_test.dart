@@ -348,6 +348,32 @@ void main() {
     controller.currentTopic.value = topic;
     await tester.pumpAndSettle();
     expect(find.byType(TopicFlipbook), findsOneWidget);
+
+    controller.currentTopic.value = TopicModel(
+      id: 4,
+      topicCode: '1.4',
+      title: 'Materi video',
+      youtubeEmbedUrl: 'https://www.youtube.com/embed/v3F4QW_h32M',
+      contentHtml: '<p>Bacaan pendamping</p>',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TopicVideoPlayer), findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+    expect(find.text('Bacaan pendamping'), findsOneWidget);
+    expect(find.text('Selesai Menonton'), findsOneWidget);
+    expect(find.byIcon(Icons.share_outlined), findsNothing);
+    expect(find.text('Buka di YouTube'), findsNothing);
+
+    controller.currentTopic.value = TopicModel(
+      id: 5,
+      topicCode: '1.5',
+      title: 'Materi PDF dengan video pendamping',
+      pdfUrl: 'file:///materi.pdf',
+      youtubeVideoId: 'v3F4QW_h32M',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TopicFlipbook), findsOneWidget);
+    expect(find.byType(TopicVideoPlayer), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

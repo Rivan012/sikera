@@ -52,6 +52,10 @@ class TopicModel {
   final bool isLocked;
   final bool hasVideo;
 
+  bool get hasVideoSource =>
+      (youtubeVideoId?.trim().isNotEmpty ?? false) ||
+      (youtubeEmbedUrl?.trim().isNotEmpty ?? false);
+
   TopicModel({
     required this.id,
     required this.topicCode,

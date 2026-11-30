@@ -53,6 +53,16 @@ void main() {
       expect(TopicVideoPlayer.extractVideoId(''), '');
       expect(TopicVideoPlayer.extractVideoId('   '), '');
     });
+
+    test('Rejects malformed IDs and accepts privacy-enhanced embeds', () {
+      expect(TopicVideoPlayer.extractVideoId('invalid video id'), '');
+      expect(
+        TopicVideoPlayer.extractVideoId(
+          'https://www.youtube-nocookie.com/embed/v3F4QW_h32M',
+        ),
+        'v3F4QW_h32M',
+      );
+    });
   });
 
   group('ModuleBanner URL Resolution Tests', () {

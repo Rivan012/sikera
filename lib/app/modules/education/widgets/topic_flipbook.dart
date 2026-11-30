@@ -195,9 +195,7 @@ class _BookPagesState extends State<_BookPages> {
   late final List<String> _pages = topicBookPages(widget.topic.contentHtml);
   int _currentPage = 0;
 
-  bool get _hasVideo =>
-      (widget.topic.youtubeVideoId?.trim().isNotEmpty ?? false) ||
-      (widget.topic.youtubeEmbedUrl?.trim().isNotEmpty ?? false);
+  bool get _hasVideo => widget.topic.hasVideoSource;
   int get _pdfPages => widget.document?.pages.length ?? 0;
   int get _textStart => _pdfPages == 0 ? 1 : _pdfPages;
   int get _pageCount =>

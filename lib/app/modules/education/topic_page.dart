@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_view.dart';
+import '../../data/models/module_model.dart';
 import '../../routes/app_pages.dart';
 import 'education_controller.dart';
 import 'widgets/topic_flipbook.dart';
+import 'widgets/topic_video_player.dart';
 
 class TopicPage extends GetView<EducationController> {
   const TopicPage({super.key});
@@ -105,16 +107,60 @@ class TopicPage extends GetView<EducationController> {
           onRetry: () => controller.fetchTopic(moduleId, topicId),
           child: topic == null
               ? const SizedBox.shrink()
-              : TopicFlipbook(
-                  key: ObjectKey(topic),
-                  topic: topic,
-                  onFinished: () {
-                    Get.back();
-                    controller.refreshAllProgress(moduleId);
-                  },
-                ),
+              : _buildTopic(topic, () {
+                  Get.back();
+                  controller.refreshAllProgress(moduleId);
+                }),
         );
       }),
+    );
+  }
+
+  Widget _buildTopic(TopicModel topic, VoidCallback onFinished) {
+    if ((topic.pdfUrl?.trim().isNotEmpty ?? false) || !topic.hasVideoSource) {
+      return TopicFlipbook(
+        key: ObjectKey(topic),
+        topic: topic,
+        onFinished: onFinished,
+      );
+    }
+
+    final reading = topicBookPages(topic.contentHtml).join('\n\n');
+    return SafeArea(
+      key: ObjectKey(topic),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (constraints.maxHeight * 16 / 9).clamp(320.0, 960.0),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                TopicVideoPlayer(
+                  videoId: topic.youtubeVideoId ?? '',
+                  embedUrl: topic.youtubeEmbedUrl,
+                  title: topic.title,
+                ),
+                if (reading.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                    child: SelectableText(reading),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 24),
+                  child: Center(
+                    child: FilledButton(
+                      onPressed: onFinished,
+                      child: const Text('Selesai Menonton'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
