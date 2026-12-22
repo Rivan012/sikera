@@ -32,9 +32,12 @@ abstract class Routes {
   static const FORUM_CREATE = _Paths.FORUM_CREATE;
   static const TRIVIA = _Paths.TRIVIA;
   static const MYTH_FACT = _Paths.MYTH_FACT;
+  static const PROFILE_EDIT = _Paths.PROFILE_EDIT;
   static const ADMIN_PRETEST = _Paths.ADMIN_PRETEST;
   static const ADMIN_POSTTEST = _Paths.ADMIN_POSTTEST;
   static const ADMIN_QUESTION_FORM = _Paths.ADMIN_QUESTION_FORM;
+  static const ADMIN_TOPIC_QUIZ = _Paths.ADMIN_TOPIC_QUIZ;
+  static const ADMIN_TOPIC_QUIZ_FORM = _Paths.ADMIN_TOPIC_QUIZ_FORM;
 }
 
 abstract class _Paths {
@@ -67,7 +70,10 @@ abstract class _Paths {
   static const FORUM_CREATE = '/forum/create';
   static const TRIVIA = '/gamification/trivia';
   static const MYTH_FACT = '/gamification/myth-fact';
+  static const PROFILE_EDIT = '/profile/edit';
   static const ADMIN_PRETEST = '/admin/pretest';
   static const ADMIN_POSTTEST = '/admin/posttest';
   static const ADMIN_QUESTION_FORM = '/admin/question-form';
+  static const ADMIN_TOPIC_QUIZ = '/admin/topic-quiz';
+  static const ADMIN_TOPIC_QUIZ_FORM = '/admin/topic-quiz-form';
 }

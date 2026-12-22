@@ -30,6 +30,9 @@ class SelfcareController extends GetxController {
   final isSavingPeriod = false.obs;
   final periodError = ''.obs;
   final periodSuccess = ''.obs;
+  final lastSavedPeriodPoints = RxnInt();
+  final lastSavedPeriodRecord = Rxn<PeriodRecordModel>();
+  final bmiFlipSequence = 0.obs;
 
   final startDate = Rxn<DateTime>();
   final endDate = Rxn<DateTime>();
@@ -474,6 +477,14 @@ class SelfcareController extends GetxController {
         return;
       }
       final points = int.tryParse('${data['points_earned']}');
+      lastSavedPeriodPoints.value = points;
+      try {
+        lastSavedPeriodRecord.value = PeriodRecordModel.fromJson(
+          Map<String, dynamic>.from(data['period_log'] as Map),
+        );
+      } catch (_) {
+        lastSavedPeriodRecord.value = null;
+      }
       periodSuccess.value =
           'Catatan haid berhasil disimpan.${points == null ? '' : ' +$points poin.'}';
       await fetchSummary(forceRefresh: true);
@@ -519,6 +530,8 @@ class SelfcareController extends GetxController {
     invalidateWalidd();
     periodError.value = '';
     periodSuccess.value = '';
+    lastSavedPeriodPoints.value = null;
+    lastSavedPeriodRecord.value = null;
   }
 
   Future<void> calculateBmi() async {
@@ -551,6 +564,7 @@ class SelfcareController extends GetxController {
       }
       if (bmiData != null) {
         bmiResult.value = BmiRecordModel.fromJson(bmiData);
+        bmiFlipSequence.value++;
       }
       Get.snackbar(
         'Perhitungan Berhasil',

@@ -27,6 +27,10 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
         ? Get.arguments as int
         : (Get.arguments is Map ? (Get.arguments['moduleId'] ?? 1) : 1);
     controller.fetchModuleDetail(moduleId);
+    if (controller.posttestStatus.value == null ||
+        !controller.posttestStatus.value!.hasCompletedPosttest) {
+      controller.fetchGlobalPosttestStatus();
+    }
   }
 
   void _startPretest(int id) {
@@ -290,16 +294,53 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
     );
   }
 
+  void _openSubchapter(
+    ModuleDetailModel module,
+    SubchapterGroup group, {
+    LessonSection? initialSection,
+  }) {
+    if (group.isLocked) {
+      Get.snackbar(
+        'Subbab Terkunci',
+        'Selesaikan subbab sebelumnya terlebih dahulu untuk membuka materi ini.',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 12,
+      );
+      return;
+    }
+    final topicIds = group.topicIds;
+    if (topicIds.isEmpty) return;
+
+    controller.fetchSubchapter(
+      module.id,
+      topicIds,
+      subchapterCode: group.code,
+    );
+    Get.toNamed(
+      Routes.EDUCATION_TOPIC,
+      arguments: {
+        'moduleId': module.id,
+        'topicId': topicIds.first,
+        'topicIds': topicIds,
+        if (group.code.isNotEmpty) 'subchapterCode': group.code,
+        'initialSection': ?initialSection,
+      },
+    )?.then((_) {
+      controller.refreshAllProgress(module.id);
+    });
+  }
+
   Widget _buildUnlockedModuleContent(
     BuildContext context,
     ModuleDetailModel module,
     bool isDark,
   ) {
-    final completedCount = module.topics
-        .where((TopicModel t) => t.isCompleted == true)
-        .length;
+    final subchapters = module.subchapters;
+    final completedSubchapters = subchapters.where((g) => g.isCompleted).length;
     final posttestStatus = controller.effectivePosttestStatus;
     final now = controller.nowProvider();
+    final delayLabel = posttestStatus.formatDelayLabel(titleCase: true);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -307,24 +348,38 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
         _buildModuleHeader(module, isDark),
         const SizedBox(height: 20),
         _buildStepLabel(
-          'Daftar Submateri',
-          '$completedCount/${module.topics.length} Selesai',
+          'Daftar Subbab',
+          '$completedSubchapters/${subchapters.length} Selesai',
           isDark,
         ),
         const SizedBox(height: 10),
-        _buildTopicsList(context, module, isDark),
+        _buildSubchaptersList(context, module, subchapters, isDark),
         const SizedBox(height: 20),
         _buildStepLabel(
           'Evaluasi Akhir',
-          'Post-Test (${posttestStatus.delayDays} Hari Setelah Semua Modul)',
+          delayLabel.isNotEmpty
+              ? 'Post-Test ($delayLabel Setelah Semua Modul)'
+              : 'Post-Test (Setelah Semua Modul)',
           isDark,
         ),
         const SizedBox(height: 10),
         GlobalPosttestCard(
           status: posttestStatus,
           now: now,
+          nowProvider: () => controller.nowProvider(),
           onStartPosttest: _startGlobalPosttest,
           onViewModules: () => Get.back(),
+          onRefreshStatus: () =>
+              controller.fetchGlobalPosttestStatus(forceRefresh: true),
+          isSyncing: controller.isLoadingPosttestStatus.value,
+          syncError: controller.posttestStatusError.value,
+          onRetrySync: () =>
+              controller.fetchGlobalPosttestStatus(forceRefresh: true),
+          isReminderEnabled: controller.isPosttestReminderEnabled.value,
+          isReminderScheduled: controller.isPosttestReminderScheduled.value,
+          scheduledReminderAt: controller.scheduledPosttestReminderAt.value,
+          isTogglingReminder: controller.isTogglingPosttestReminder.value,
+          onToggleReminder: controller.togglePosttestReminder,
         ),
         const SizedBox(height: 24),
       ],
@@ -460,12 +515,13 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
     );
   }
 
-  Widget _buildTopicsList(
+  Widget _buildSubchaptersList(
     BuildContext context,
     ModuleDetailModel module,
+    List<SubchapterGroup> subchapters,
     bool isDark,
   ) {
-    if (module.topics.isEmpty) {
+    if (subchapters.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
@@ -492,197 +548,288 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
     }
 
     return Column(
-      children: module.topics.map<Widget>((topic) {
-        final bool isDone = topic.isCompleted;
-        final bool isLocked = topic.isLocked;
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < subchapters.length; i++) ...[
+          if (i > 0) const SizedBox(height: 12),
+          _buildSubchapterCard(context, module, subchapters[i], i, isDark),
+        ],
+      ],
+    );
+  }
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(
-            color: isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight,
-            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-            border: Border.all(
-              color: isDone
-                  ? (isDark ? const Color(0xFF065F46) : const Color(0xFFA7F3D0))
-                  : (isDark ? AppTheme.borderDark : AppTheme.borderLight),
-              width: 1.2,
-            ),
-            boxShadow: isDark ? null : AppTheme.cardShadow,
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-              onTap: isLocked
-                  ? () {
-                      Get.snackbar(
-                        'Materi Masih Terkunci',
-                        'Selesaikan submateri sebelumnya untuk membuka materi ini.',
-                        snackPosition: SnackPosition.BOTTOM,
-                        backgroundColor: AppTheme.warning,
-                        colorText: Colors.white,
-                        margin: const EdgeInsets.all(16),
-                      );
-                    }
-                  : () {
-                      controller.fetchTopic(module.id, topic.id);
-                      Get.toNamed(
-                        Routes.EDUCATION_TOPIC,
-                        arguments: {'moduleId': module.id, 'topicId': topic.id},
-                      )?.then((_) {
-                        controller.refreshAllProgress(module.id);
-                      });
-                    },
-              child: Padding(
-                padding: const EdgeInsets.all(14.0),
-                child: Row(
+  Widget _buildSubchapterCard(
+    BuildContext context,
+    ModuleDetailModel module,
+    SubchapterGroup group,
+    int index,
+    bool isDark,
+  ) {
+    final isDone = group.isCompleted;
+    final isLocked = group.isLocked;
+    final isInProgress = group.isInProgress;
+
+    final headingColor = isDark
+        ? AppTheme.textPrimaryDark
+        : AppTheme.primary900;
+    final secondaryColor = isDark
+        ? AppTheme.textSecondaryDark
+        : AppTheme.textSecondaryLight;
+    final mutedColor = isDark
+        ? AppTheme.textMutedDark
+        : AppTheme.textMutedLight;
+    final accentColor = isDark ? AppTheme.primary200 : AppTheme.primary700;
+    final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
+    final successColor = isDark ? const Color(0xFF4ADE80) : AppTheme.success;
+    final badgeText = group.code.isNotEmpty ? group.code : '${index + 1}';
+
+    final statusText = isDone
+        ? 'Selesai dipelajari'
+        : isLocked
+        ? 'Terkunci. Selesaikan subbab sebelumnya.'
+        : isInProgress
+        ? 'Sedang dipelajari'
+        : 'Siap dipelajari';
+    final statusColor = isDone
+        ? successColor
+        : isLocked
+        ? mutedColor
+        : accentColor;
+
+    final sections = group.availableSections;
+    final chipItems =
+        <({LessonSection section, IconData icon, String label})>[
+          for (final sec in sections)
+            switch (sec) {
+              LessonSection.pdf => (
+                section: sec,
+                icon: group.hasPdf
+                    ? Icons.picture_as_pdf_outlined
+                    : Icons.menu_book_outlined,
+                label: group.hasPdf ? 'PDF' : 'Bacaan',
+              ),
+              LessonSection.video => (
+                section: sec,
+                icon: Icons.play_circle_outline_rounded,
+                label: 'Video',
+              ),
+              LessonSection.quiz => (
+                section: sec,
+                icon: Icons.quiz_outlined,
+                label: group.totalQuizQuestions > 0
+                    ? 'Kuis (${group.totalQuizQuestions})'
+                    : 'Kuis',
+              ),
+            },
+        ];
+
+    return Container(
+      key: ValueKey('subchapter-card-${group.key}'),
+      decoration: BoxDecoration(
+        color: isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(
+          color: isDone
+              ? (isDark ? const Color(0xFF065F46) : const Color(0xFFA7F3D0))
+              : borderColor,
+          width: 1.2,
+        ),
+        boxShadow: isDark ? null : AppTheme.cardShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: ValueKey('subchapter-open-${group.key}'),
+          onTap: () => _openSubchapter(module, group),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
+                      constraints: const BoxConstraints(
+                        minWidth: 42,
+                        minHeight: 42,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: isDone
                             ? (isDark
                                   ? AppTheme.primary500
                                   : AppTheme.primary900)
-                            : (isLocked
-                                  ? (isDark
-                                        ? const Color(0xFF243038)
-                                        : const Color(0xFFF1F5F9))
-                                  : (isDark
-                                        ? AppTheme.softAccentSurfaceDark
-                                        : AppTheme.primary50)),
+                            : isLocked
+                            ? (isDark
+                                  ? AppTheme.elevatedSurfaceDark
+                                  : AppTheme.backgroundLight)
+                            : (isDark
+                                  ? AppTheme.softAccentSurfaceDark
+                                  : AppTheme.primary50),
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                       ),
                       child: Center(
                         child: Text(
-                          topic.topicCode,
+                          badgeText,
+                          textAlign: TextAlign.center,
                           style: TextStyle(
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w800,
-                            fontSize: 13,
                             color: isDone
-                                ? Colors.white
-                                : (isLocked
-                                      ? (isDark
-                                            ? AppTheme.textMutedDark
-                                            : AppTheme.textMutedLight)
-                                      : (isDark
-                                            ? AppTheme.primary500
-                                            : AppTheme.primary700)),
+                                ? (isDark ? AppTheme.primary900 : Colors.white)
+                                : isLocked
+                                ? mutedColor
+                                : (isDark
+                                      ? AppTheme.primary200
+                                      : AppTheme.primary900),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            topic.title,
+                            group.title,
                             style: TextStyle(
-                              fontSize: 14.5,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w700,
-                              color: isLocked
-                                  ? (isDark
-                                        ? AppTheme.textMutedDark
-                                        : AppTheme.textMutedLight)
-                                  : (isDark
-                                        ? AppTheme.textPrimaryDark
-                                        : AppTheme.primary900),
+                              height: 1.3,
+                              color: isLocked ? secondaryColor : headingColor,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 2,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (topic.hasVideo)
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.play_circle_outline_rounded,
-                                      size: 14,
-                                      color: isDark
-                                          ? AppTheme.primary200
-                                          : AppTheme.primary700,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Video',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? AppTheme.primary200
-                                            : AppTheme.primary700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              Text(
-                                isDone
-                                    ? 'Selesai dipelajari'
-                                    : (isLocked
-                                          ? 'Terkunci'
-                                          : 'Ketuk untuk membaca materi'),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: isDone
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isDone
-                                      ? (isDark
-                                            ? const Color(0xFF4ADE80)
-                                            : AppTheme.success)
-                                      : (isLocked
-                                            ? (isDark
-                                                  ? AppTheme.textMutedDark
-                                                  : AppTheme.textMutedLight)
-                                            : (isDark
-                                                  ? AppTheme.primary500
-                                                  : AppTheme.primary700)),
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 4),
+                          Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: isDone
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: statusColor,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (isDone)
-                      Icon(
-                        Icons.check_circle_rounded,
-                        color: isDark
-                            ? const Color(0xFF4ADE80)
-                            : AppTheme.success,
-                        size: 24,
-                      )
-                    else if (isLocked)
-                      Icon(
-                        Icons.lock_rounded,
-                        color: isDark
-                            ? AppTheme.textMutedDark
-                            : AppTheme.textMutedLight,
-                        size: 20,
-                      )
-                    else
-                      Icon(
-                        Icons.play_circle_fill_rounded,
-                        color: isDark
-                            ? AppTheme.primary500
-                            : AppTheme.primary700,
-                        size: 26,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Icon(
+                        isDone
+                            ? Icons.check_circle_rounded
+                            : isLocked
+                            ? Icons.lock_rounded
+                            : Icons.chevron_right_rounded,
+                        size: isDone ? 24 : 22,
+                        color: isDone
+                            ? successColor
+                            : isLocked
+                            ? mutedColor
+                            : accentColor,
                       ),
+                    ),
                   ],
                 ),
-              ),
+                if (chipItems.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final item in chipItems)
+                        Semantics(
+                          button: !isLocked,
+                          label: 'Buka ${item.label} pada ${group.title}',
+                          child: Material(
+                            color: isLocked
+                                ? (isDark
+                                      ? AppTheme.elevatedSurfaceDark
+                                      : AppTheme.backgroundLight)
+                                : (isDark
+                                      ? AppTheme.softAccentSurfaceDark
+                                      : AppTheme.pocketSurfaceLight),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.radiusMd,
+                              ),
+                              side: BorderSide(
+                                color: isLocked
+                                    ? borderColor
+                                    : (isDark
+                                          ? AppTheme.primary500.withValues(
+                                              alpha: 0.45,
+                                            )
+                                          : AppTheme.strongBorderLight),
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey(
+                                'subchapter-${group.key}-${item.section.name}',
+                              ),
+                              onTap: isLocked
+                                  ? null
+                                  : () => _openSubchapter(
+                                      module,
+                                      group,
+                                      initialSection: item.section,
+                                    ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                  minWidth: 44,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        item.icon,
+                                        size: 17,
+                                        color: isLocked
+                                            ? mutedColor
+                                            : accentColor,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          item.label,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: isLocked
+                                                ? mutedColor
+                                                : headingColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
             ),
           ),
-        );
-      }).toList(),
+        ),
+      ),
     );
   }
 }

@@ -244,6 +244,20 @@ class _ProfileCard extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const ValueKey('profile-edit-btn'),
+                  onPressed: () => Get.toNamed(Routes.PROFILE_EDIT),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit Profil'),
+                ),
               ],
             ),
           ),
@@ -413,6 +427,18 @@ class _AcademicDetails extends StatelessWidget {
           _ => null,
         },
       ),
+      (Icons.short_text_rounded, 'Inisial', user.initials),
+      (
+        Icons.cake_outlined,
+        'Usia',
+        user.usia != null ? '${user.usia} tahun' : null,
+      ),
+      (Icons.volunteer_activism_outlined, 'Agama', user.agama),
+      (
+        Icons.school_outlined,
+        'Pendidikan terakhir',
+        user.pendidikanTerakhir,
+      ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -524,10 +550,28 @@ class _AdminMenuSection extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: const Text(
-                  'Kelola soal Post-Test Akhir (terbuka 3 hari setelah semua modul selesai).',
+                  'Kelola soal Post-Test Akhir dan masa tunggu penyelesaian modul.',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Get.toNamed(Routes.ADMIN_POSTTEST),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-topic-quiz-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.menu_book_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Kelola Kuis Materi',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Atur kuis sisipan di awal, tengah, atau akhir submateri.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_TOPIC_QUIZ),
               ),
             ],
           ),

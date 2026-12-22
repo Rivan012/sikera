@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +13,7 @@ import 'package:sikera/app/routes/app_pages.dart';
 
 void main() {
   for (final dark in [false, true]) {
-    testWidgets('Splash uses logo colors and retains routing, dark=$dark', (
+    testWidgets('Splash shows logo and animated loading bar, dark=$dark', (
       tester,
     ) async {
       Get.testMode = true;
@@ -32,19 +32,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(Get.reset);
+
       final capture = GlobalKey();
-      if (Platform.environment['SIKERA_CAPTURE_SPLASH'] == '1') {
-        await (FontLoader('Roboto')..addFont(
-              Future.value(
-                ByteData.sublistView(
-                  File('C:/Windows/Fonts/arial.ttf').readAsBytesSync(),
-                ),
-              ),
-            ))
-            .load();
-      }
       await tester.pumpWidget(
         GetMaterialApp(
+          key: ValueKey('splash-app-$dark'),
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: dark ? ThemeMode.dark : ThemeMode.light,
@@ -68,6 +60,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 1300));
+
       final background =
           tester.widget<Container>(find.byType(Container).first).decoration
               as BoxDecoration;
@@ -75,19 +68,24 @@ void main() {
         background.color,
         dark ? AppTheme.backgroundDark : AppTheme.backgroundLight,
       );
-      final text = tester.widget<Text>(
-        find.text('Sistem Informasi\nKesehatan Remaja'),
-      );
+
+      final logo = find.byKey(const ValueKey('splash-logo'));
+      final bar = find.byKey(const ValueKey('splash-loading-bar'));
+      expect(logo, findsOneWidget);
+      expect(bar, findsOneWidget);
+      expect(find.byType(Text), findsNothing);
+
       expect(
-        text.style!.color,
-        dark ? AppTheme.textPrimaryDark : AppTheme.primary900,
+        tester.getTopLeft(bar).dy,
+        greaterThan(tester.getBottomLeft(logo).dy),
       );
-      final bgLum = background.color!.computeLuminance();
-      final fgLum = text.style!.color!.computeLuminance();
-      final lighter = bgLum > fgLum ? bgLum : fgLum;
-      final darker = bgLum > fgLum ? fgLum : bgLum;
-      expect((lighter + .05) / (darker + .05), greaterThan(4.5));
+
+      final progressWidget = tester.widget<LinearProgressIndicator>(bar);
+      expect(progressWidget.value, isNotNull);
+      expect(progressWidget.value!, greaterThan(0.0));
+      expect(progressWidget.value!, lessThan(1.0));
       expect(tester.takeException(), isNull);
+
       if (Platform.environment['SIKERA_CAPTURE_SPLASH'] == '1') {
         await tester.runAsync(() async {
           final image =
@@ -99,17 +97,57 @@ void main() {
           await File(
             'build/splash-review-${dark ? 'dark' : 'light'}.png',
           ).writeAsBytes(bytes!.buffer.asUint8List());
-          if (!dark) {
-            await File(
-              'build/splash-mint.png',
-            ).writeAsBytes(bytes.buffer.asUint8List());
-          }
           image.dispose();
         });
       }
+
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.text(dark ? 'Home test' : 'Login test'), findsOneWidget);
     });
   }
+
+  testWidgets('Splash fits narrow/landscape viewports and reduced motion', (
+    tester,
+  ) async {
+    Get.testMode = true;
+    SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+    await StorageService.init();
+    addTearDown(Get.reset);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final size in [const Size(320, 640), const Size(844, 390)]) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        GetMaterialApp(
+          key: ValueKey('splash-size-${size.width}-${size.height}'),
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const SplashPage(),
+          getPages: [
+            GetPage(
+              name: Routes.LOGIN,
+              page: () => const Scaffold(body: Text('Login test')),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.byKey(const ValueKey('splash-loading-bar')),
+      );
+      expect(bar.value, 1.0);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Login test'), findsOneWidget);
+  });
 }

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/models/admin_assessment_model.dart';
+import '../../data/models/module_model.dart';
 import '../../routes/app_pages.dart';
 import 'admin_assessment_controller.dart';
 import 'widgets/admin_question_card.dart';
@@ -90,7 +91,10 @@ class _AdminPosttestPageState extends State<AdminPosttestPage> {
       ),
       body: Obx(() {
         final questions = controller.posttestQuestions;
-        final delayDays = controller.posttestDelayDays.value;
+        final delayDuration = controller.posttestDelayDuration.value;
+        final delayLabel = GlobalPosttestStatus.formatDurationLabel(
+          delayDuration,
+        );
 
         return RefreshIndicator(
           color: AppTheme.primary700,
@@ -154,7 +158,9 @@ class _AdminPosttestPageState extends State<AdminPosttestPage> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Post-Test ini muncul otomatis $delayDays hari setelah mahasiswa menyelesaikan seluruh modul pembelajaran.',
+                                    delayLabel.isNotEmpty
+                                        ? 'Post-Test ini muncul otomatis $delayLabel setelah mahasiswa menyelesaikan seluruh modul pembelajaran.'
+                                        : 'Post-Test ini muncul otomatis setelah mahasiswa menyelesaikan seluruh modul pembelajaran.',
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       height: 1.45,

@@ -26,7 +26,7 @@ class AdminQuestionModel {
     required AssessmentKind defaultKind,
     int? fallbackModuleId,
   }) {
-    final parsedOptions = _parseOptions(json);
+    final parsedOptions = QuestionOption.parseList(json);
     final rawType = json['type']?.toString().trim().toLowerCase() ?? '';
     final resolvedKind = rawType == 'posttest'
         ? AssessmentKind.posttest
@@ -63,38 +63,6 @@ class AdminQuestionModel {
           ? json['order'] as int
           : int.tryParse(json['order']?.toString() ?? ''),
     );
-  }
-
-  static List<QuestionOption> _parseOptions(Map<String, dynamic> json) {
-    final raw = json['options'];
-    if (raw is List) {
-      return raw
-          .whereType<Map<String, dynamic>>()
-          .map(QuestionOption.fromJson)
-          .where((o) => o.label.trim().isNotEmpty)
-          .toList();
-    }
-    if (raw is Map) {
-      return raw.entries
-          .map(
-            (entry) => QuestionOption(
-              label: entry.key.toString().trim().toUpperCase(),
-              text: entry.value?.toString().trim() ?? '',
-            ),
-          )
-          .where((o) => o.label.isNotEmpty)
-          .toList();
-    }
-
-    const keys = [('A', 'option_a'), ('B', 'option_b'), ('C', 'option_c'), ('D', 'option_d')];
-    final flat = <QuestionOption>[];
-    for (final (label, key) in keys) {
-      final value = json[key]?.toString().trim();
-      if (value != null && value.isNotEmpty) {
-        flat.add(QuestionOption(label: label, text: value));
-      }
-    }
-    return flat;
   }
 
   Map<String, dynamic> toPayload() {

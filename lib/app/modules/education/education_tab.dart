@@ -72,7 +72,26 @@ class EducationTab extends GetView<EducationController> {
                       GlobalPosttestCard(
                         status: posttestStatus,
                         now: now,
+                        nowProvider: () => controller.nowProvider(),
                         onStartPosttest: _openGlobalPosttest,
+                        onRefreshStatus: () =>
+                            controller.fetchGlobalPosttestStatus(
+                              forceRefresh: true,
+                            ),
+                        isSyncing: controller.isLoadingPosttestStatus.value,
+                        syncError: controller.posttestStatusError.value,
+                        onRetrySync: () => controller.fetchGlobalPosttestStatus(
+                          forceRefresh: true,
+                        ),
+                        isReminderEnabled:
+                            controller.isPosttestReminderEnabled.value,
+                        isReminderScheduled:
+                            controller.isPosttestReminderScheduled.value,
+                        scheduledReminderAt:
+                            controller.scheduledPosttestReminderAt.value,
+                        isTogglingReminder:
+                            controller.isTogglingPosttestReminder.value,
+                        onToggleReminder: controller.togglePosttestReminder,
                       ),
                     ],
                     const SizedBox(height: 24),
@@ -121,7 +140,26 @@ class EducationTab extends GetView<EducationController> {
                       GlobalPosttestCard(
                         status: posttestStatus,
                         now: now,
+                        nowProvider: () => controller.nowProvider(),
                         onStartPosttest: _openGlobalPosttest,
+                        onRefreshStatus: () =>
+                            controller.fetchGlobalPosttestStatus(
+                              forceRefresh: true,
+                            ),
+                        isSyncing: controller.isLoadingPosttestStatus.value,
+                        syncError: controller.posttestStatusError.value,
+                        onRetrySync: () => controller.fetchGlobalPosttestStatus(
+                          forceRefresh: true,
+                        ),
+                        isReminderEnabled:
+                            controller.isPosttestReminderEnabled.value,
+                        isReminderScheduled:
+                            controller.isPosttestReminderScheduled.value,
+                        scheduledReminderAt:
+                            controller.scheduledPosttestReminderAt.value,
+                        isTogglingReminder:
+                            controller.isTogglingPosttestReminder.value,
+                        onToggleReminder: controller.togglePosttestReminder,
                       ),
                     ],
                   ],

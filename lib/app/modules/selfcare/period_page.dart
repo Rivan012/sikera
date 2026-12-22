@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/completion_flip_card.dart';
 import '../../data/models/selfcare_model.dart';
 import '../../routes/app_pages.dart';
 import 'selfcare_controller.dart';
@@ -71,33 +72,61 @@ class _PeriodPageState extends State<PeriodPage>
         ],
       ),
     ),
-    body: ChipTheme(
-      data: Theme.of(context).chipTheme.copyWith(
-        selectedColor: Theme.of(context).brightness == Brightness.dark
-            ? AppTheme.primary200
-            : AppTheme.primary700,
-        checkmarkColor: Theme.of(context).brightness == Brightness.dark
-            ? AppTheme.primary900
-            : Colors.white,
-        labelStyle: WidgetStateTextStyle.resolveWith(
-          (states) => TextStyle(
-            color: states.contains(WidgetState.selected)
-                ? (Theme.of(context).brightness == Brightness.dark
-                      ? AppTheme.primary900
-                      : Colors.white)
-                : Theme.of(context).colorScheme.onSurface,
+    body: Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final selectedBg = isDark ? AppTheme.primary200 : AppTheme.primary700;
+        final selectedFg = isDark ? AppTheme.primary900 : Colors.white;
+        final unselectedBg = isDark
+            ? AppTheme.surfaceDark
+            : AppTheme.surfaceLight;
+        final unselectedFg = isDark
+            ? AppTheme.textPrimaryDark
+            : AppTheme.textPrimaryLight;
+        final unselectedBorder = isDark
+            ? AppTheme.borderDark
+            : AppTheme.borderLight;
+
+        return ChipTheme(
+          data: Theme.of(context).chipTheme.copyWith(
+            backgroundColor: unselectedBg,
+            selectedColor: selectedBg,
+            checkmarkColor: selectedFg,
+            showCheckmark: true,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            ),
+            side: WidgetStateBorderSide.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return BorderSide(color: selectedBg, width: 1.2);
+              }
+              return BorderSide(color: unselectedBorder, width: 1.0);
+            }),
+            labelStyle: TextStyle(
+              fontFamily: 'Roboto',
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: unselectedFg,
+            ),
+            secondaryLabelStyle: TextStyle(
+              fontFamily: 'Roboto',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: selectedFg,
+            ),
           ),
-        ),
-      ),
-      child: TabBarView(
-        controller: _tabs,
-        children: [
-          _scroll('period-form', _recordForm()),
-          _scroll('period-prediction', _prediction()),
-          _scroll('period-history', _history()),
-          _scroll('period-calculators', _calculators()),
-        ],
-      ),
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              _scroll('period-form', _recordForm()),
+              _scroll('period-prediction', _prediction()),
+              _scroll('period-history', _history()),
+              _scroll('period-calculators', _calculators()),
+            ],
+          ),
+        );
+      },
     ),
   );
 
@@ -154,29 +183,143 @@ class _PeriodPageState extends State<PeriodPage>
 
   Widget _recordForm() => _protected(() {
     if (controller.periodSuccess.value.isNotEmpty) {
-      return PeriodSection(
-        title: 'Catatan tersimpan',
-        description: controller.periodSuccess.value,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FilledButton(
-              onPressed: () => _tabs.animateTo(1),
-              child: const Text('Lihat prediksi'),
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final headingColor = isDark
+          ? AppTheme.textPrimaryDark
+          : AppTheme.primary900;
+      final secondaryColor = isDark
+          ? AppTheme.textSecondaryDark
+          : AppTheme.textSecondaryLight;
+      final successColor = isDark ? const Color(0xFF4ADE80) : AppTheme.success;
+      final savedPoints = controller.lastSavedPeriodPoints.value;
+      final savedRecord = controller.lastSavedPeriodRecord.value;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CompletionFlipCard(
+            key: const ValueKey('period-saved-flip-card'),
+            frontIcon: Icons.event_available_rounded,
+            frontEyebrow: 'Catat Haid',
+            frontTitle: 'Catatan Tersimpan!',
+            frontSubtitle: 'Membuka ringkasan siklusmu...',
+            accentColor: successColor,
+            backSurfaceColor: isDark
+                ? const Color(0xFF0E2B2A)
+                : AppTheme.successLight,
+            backBorderColor: isDark
+                ? const Color(0xFF065F46)
+                : const Color(0xFFA7F3D0),
+            backChild: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: successColor.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 28,
+                    color: successColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Catatan tersimpan',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: headingColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  controller.periodSuccess.value,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.45,
+                    color: secondaryColor,
+                  ),
+                ),
+                if (savedPoints != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppTheme.surfaceDark
+                          : Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                      border: Border.all(
+                        color: successColor.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      '+$savedPoints Poin',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: successColor,
+                      ),
+                    ),
+                  ),
+                ],
+                if (savedRecord != null) ...[
+                  const SizedBox(height: 14),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      if (savedRecord.startDate.isNotEmpty)
+                        Text(
+                          'Mulai: ${savedRecord.startDate}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: headingColor,
+                          ),
+                        ),
+                      if (savedRecord.periodDuration > 0)
+                        Text(
+                          'Durasi: ${savedRecord.periodDuration} hari',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: headingColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => _tabs.animateTo(2),
-              child: const Text('Lihat riwayat'),
-            ),
-            TextButton(
-              onPressed: controller.isSavingPeriod.value
-                  ? null
-                  : controller.resetPeriodForm,
-              child: const Text('Buat catatan baru'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: () => _tabs.animateTo(1),
+            child: const Text('Lihat prediksi'),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => _tabs.animateTo(2),
+            child: const Text('Lihat riwayat'),
+          ),
+          TextButton(
+            onPressed: controller.isSavingPeriod.value
+                ? null
+                : controller.resetPeriodForm,
+            child: const Text('Buat catatan baru'),
+          ),
+        ],
       );
     }
     return Form(
@@ -371,25 +514,26 @@ class _PeriodPageState extends State<PeriodPage>
                       Obx(
                         () => Wrap(
                           spacing: 8,
-                          runSpacing: 6,
-                          children: controller.availableSymptoms
-                              .map(
-                                (symptom) => FilterChip(
-                                  label: Text(symptom),
-                                  selected: controller.selectedSymptoms
-                                      .contains(symptom),
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      controller.selectedSymptoms.add(symptom);
-                                    } else {
-                                      controller.selectedSymptoms.remove(
-                                        symptom,
-                                      );
-                                    }
-                                  },
-                                ),
-                              )
-                              .toList(),
+                          runSpacing: 8,
+                          children: controller.availableSymptoms.map((symptom) {
+                            final selected = controller.selectedSymptoms
+                                .contains(symptom);
+                            return FilterChip(
+                              label: Text(symptom),
+                              labelStyle: _chipLabelStyle(
+                                context,
+                                selected: selected,
+                              ),
+                              selected: selected,
+                              onSelected: (isSelected) {
+                                if (isSelected) {
+                                  controller.selectedSymptoms.add(symptom);
+                                } else {
+                                  controller.selectedSymptoms.remove(symptom);
+                                }
+                              },
+                            );
+                          }).toList(),
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -683,28 +827,34 @@ class _PeriodPageState extends State<PeriodPage>
             ),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children:
                   const {
                         'perut_bawah': 'Perut bawah',
                         'pinggang': 'Pinggang',
                         'paha_dalam': 'Paha dalam',
                       }.entries
-                      .map(
-                        (entry) => FilterChip(
+                      .map((entry) {
+                        final selected = controller.painLocations.contains(
+                          entry.key,
+                        );
+                        return FilterChip(
                           label: Text(entry.value),
-                          selected: controller.painLocations.contains(
-                            entry.key,
+                          labelStyle: _chipLabelStyle(
+                            context,
+                            selected: selected,
                           ),
-                          onSelected: (selected) {
-                            if (selected) {
+                          selected: selected,
+                          onSelected: (isSelected) {
+                            if (isSelected) {
                               controller.painLocations.add(entry.key);
                             } else {
                               controller.painLocations.remove(entry.key);
                             }
                             controller.invalidateWalidd();
                           },
-                        ),
-                      )
+                        );
+                      })
                       .toList(),
             ),
           ],
@@ -884,17 +1034,16 @@ class _PeriodPageState extends State<PeriodPage>
       const SizedBox(height: 16),
       Wrap(
         spacing: 8,
-        children: ['Siklus', 'PBAC', 'WaLIDD']
-            .asMap()
-            .entries
-            .map(
-              (entry) => ChoiceChip(
-                label: Text(entry.value),
-                selected: _calculator == entry.key,
-                onSelected: (_) => setState(() => _calculator = entry.key),
-              ),
-            )
-            .toList(),
+        runSpacing: 8,
+        children: ['Siklus', 'PBAC', 'WaLIDD'].asMap().entries.map((entry) {
+          final selected = _calculator == entry.key;
+          return ChoiceChip(
+            label: Text(entry.value),
+            labelStyle: _chipLabelStyle(context, selected: selected),
+            selected: selected,
+            onSelected: (_) => setState(() => _calculator = entry.key),
+          );
+        }).toList(),
       ),
       const SizedBox(height: 16),
       if (_calculator == 0) _simulation(),
@@ -1022,6 +1171,18 @@ class _PeriodPageState extends State<PeriodPage>
       ],
     ),
   );
+
+  TextStyle _chipLabelStyle(BuildContext context, {required bool selected}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return TextStyle(
+      fontFamily: 'Roboto',
+      fontSize: 14,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      color: selected
+          ? (isDark ? AppTheme.primary900 : Colors.white)
+          : (isDark ? AppTheme.textPrimaryDark : AppTheme.textPrimaryLight),
+    );
+  }
 
   Widget _guides() => Wrap(
     spacing: 8,

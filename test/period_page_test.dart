@@ -374,6 +374,8 @@ void main() {
       (AppTheme.textSecondaryDark, AppTheme.surfaceDark),
       (AppTheme.primary500, AppTheme.surfaceDark),
       (AppTheme.primary900, AppTheme.primary200),
+      (AppTheme.textPrimaryLight, AppTheme.errorLight),
+      (AppTheme.error, AppTheme.errorLight),
     ]) {
       final a = pair.$1.computeLuminance();
       final b = pair.$2.computeLuminance();
@@ -381,6 +383,81 @@ void main() {
       expect(ratio, greaterThanOrEqualTo(4.5));
     }
   });
+
+  testWidgets(
+    'Chips keep readable resolved text colors and disabled date button uses muted border in light and dark modes',
+    (tester) async {
+      controller.painLocations.assignAll(['perut_bawah']);
+      controller.selectedSymptoms.assignAll(['Kram Perut']);
+
+      for (final dark in [false, true]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await mount(tester, dark: dark);
+
+        final expectedSelected = dark ? AppTheme.primary900 : Colors.white;
+        final expectedUnselected = dark
+            ? AppTheme.textPrimaryDark
+            : AppTheme.textPrimaryLight;
+
+        // Check disabled Tanggal selesai OutlinedButton uses muted border
+        final endDateBtn = find.ancestor(
+          of: find.text('Tanggal selesai: Pilih tanggal'),
+          matching: find.bySubtype<OutlinedButton>(),
+        );
+        final endButtonWidget = tester.widget<OutlinedButton>(endDateBtn);
+        expect(endButtonWidget.onPressed, isNull);
+        final resolvedSide = Theme.of(tester.element(endDateBtn))
+            .outlinedButtonTheme
+            .style
+            ?.side
+            ?.resolve({WidgetState.disabled});
+        expect(
+          resolvedSide?.color,
+          dark ? AppTheme.borderDark : AppTheme.borderLight,
+        );
+
+        // Check FilterChip (selected vs unselected) in section 4 & 5
+        await tester.ensureVisible(find.text('Perut bawah'));
+        await tester.pumpAndSettle();
+        final selectedFilterStyle = DefaultTextStyle.of(
+          tester.element(find.text('Perut bawah')),
+        ).style;
+        final unselectedFilterStyle = DefaultTextStyle.of(
+          tester.element(find.text('Pinggang')),
+        ).style;
+        expect(selectedFilterStyle.color, expectedSelected);
+        expect(unselectedFilterStyle.color, expectedUnselected);
+
+        await tester.ensureVisible(find.text('Kram Perut'));
+        await tester.pumpAndSettle();
+        expect(
+          DefaultTextStyle.of(tester.element(find.text('Kram Perut'))).style.color,
+          expectedSelected,
+        );
+        expect(
+          DefaultTextStyle.of(
+            tester.element(find.text('Sakit Kepala')),
+          ).style.color,
+          expectedUnselected,
+        );
+
+        // Check ChoiceChip (selected vs unselected) in Kalkulator tab
+        await tap(tester, find.text('Kalkulator'));
+        expect(
+          DefaultTextStyle.of(tester.element(find.text('Siklus'))).style.color,
+          expectedSelected,
+        );
+        expect(
+          DefaultTextStyle.of(tester.element(find.text('PBAC'))).style.color,
+          expectedUnselected,
+        );
+        expect(
+          DefaultTextStyle.of(tester.element(find.text('WaLIDD'))).style.color,
+          expectedUnselected,
+        );
+      }
+    },
+  );
 
   testWidgets('Long dropdown selections remain readable at double text size', (
     tester,
@@ -471,6 +548,7 @@ void main() {
         predictionFixture(),
       );
       for (final dark in [false, true]) {
+        await tester.pumpWidget(const SizedBox.shrink());
         await mount(tester, dark: dark);
         for (final tab in ['Catatan', 'Prediksi', 'Kalkulator']) {
           await tap(tester, find.text(tab));

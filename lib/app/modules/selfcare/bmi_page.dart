@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/completion_flip_card.dart';
 import '../../data/models/selfcare_model.dart';
 import 'selfcare_controller.dart';
 
@@ -41,7 +42,9 @@ class BmiPage extends GetView<SelfcareController> {
                           style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(
                                 fontWeight: FontWeight.bold,
-                                color: AppTheme.primary700,
+                                color: isDark
+                                    ? AppTheme.primary200
+                                    : AppTheme.primary700,
                               ),
                         ),
                         const SizedBox(height: 4),
@@ -140,20 +143,23 @@ class BmiPage extends GetView<SelfcareController> {
                     badgeBg = AppTheme.statusError.withValues(alpha: 0.15);
                   }
 
-                  return Container(
+                  final flipSeq = controller.bmiFlipSequence.value;
+                  return CompletionFlipCard(
+                    key: ValueKey('bmi-result-flip-$flipSeq'),
+                    autoFlip: flipSeq > 0,
+                    frontIcon: Icons.monitor_weight_rounded,
+                    frontEyebrow: 'Kalkulator IMT',
+                    frontTitle: 'Analisis IMT Siap!',
+                    frontSubtitle: 'Membuka status gizi & saran...',
+                    accentColor: badgeColor,
+                    backSurfaceColor: isDark
+                        ? AppTheme.surfaceDark
+                        : Colors.white,
+                    backBorderColor: isDark
+                        ? AppTheme.borderDark
+                        : AppTheme.primary200,
                     padding: const EdgeInsets.all(20.0),
-                    decoration: BoxDecoration(
-                      color: isDark ? AppTheme.surfaceDark : Colors.white,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                      border: Border.all(
-                        color: isDark
-                            ? AppTheme.borderDark
-                            : AppTheme.primary200,
-                        width: 1.2,
-                      ),
-                      boxShadow: isDark ? null : AppTheme.cardShadow,
-                    ),
-                    child: Column(
+                    backChild: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
@@ -189,8 +195,12 @@ class BmiPage extends GetView<SelfcareController> {
                                           : AppTheme.primary900,
                                     ),
                                   ),
-                                  const SizedBox(height: 3),
-                                  Row(
+                                  const SizedBox(height: 4),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         'IMT: ${result.bmiScore?.toStringAsFixed(1) ?? '-'} kg/m²',
@@ -202,7 +212,6 @@ class BmiPage extends GetView<SelfcareController> {
                                               : AppTheme.primary700,
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 9,
@@ -252,6 +261,7 @@ class BmiPage extends GetView<SelfcareController> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Icon(
                                     Icons.medical_information_rounded,
@@ -261,14 +271,16 @@ class BmiPage extends GetView<SelfcareController> {
                                         : const Color(0xFF16A34A),
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    'Rekomendasi Medis Terkait Gizi & Reproduksi:',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: isDark
-                                          ? const Color(0xFF34D399)
-                                          : const Color(0xFF15803D),
+                                  Expanded(
+                                    child: Text(
+                                      'Rekomendasi Medis Terkait Gizi & Reproduksi:',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: isDark
+                                            ? const Color(0xFF34D399)
+                                            : const Color(0xFF15803D),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -297,8 +309,11 @@ class BmiPage extends GetView<SelfcareController> {
                 const SizedBox(height: 24),
 
                 // History Section
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       'Riwayat Pengukuran IMT',
@@ -471,10 +486,16 @@ class BmiPage extends GetView<SelfcareController> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     'IMT: ${item.bmiScore?.toStringAsFixed(1) ?? '-'}',
@@ -483,7 +504,6 @@ class BmiPage extends GetView<SelfcareController> {
                       fontSize: 14,
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 7,

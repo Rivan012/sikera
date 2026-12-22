@@ -53,52 +53,70 @@ class PeriodNotice extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 16),
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? AppTheme.softAccentSurfaceDark
-          : AppTheme.primary50,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              error ? Icons.error_outline : Icons.info_outline,
-              size: 22,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  message,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    height: 1.45,
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final background = error
+        ? (isDark ? colors.errorContainer : AppTheme.errorLight)
+        : (isDark ? AppTheme.softAccentSurfaceDark : AppTheme.primary50);
+    final borderColor = error
+        ? (isDark
+              ? colors.error.withValues(alpha: 0.45)
+              : AppTheme.error.withValues(alpha: 0.35))
+        : (isDark ? AppTheme.borderDark : AppTheme.strongBorderLight);
+    final iconColor = error
+        ? (isDark ? colors.onErrorContainer : AppTheme.error)
+        : colors.primary;
+    final textColor = error && isDark
+        ? colors.onErrorContainer
+        : colors.onSurface;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                error ? Icons.error_outline : Icons.info_outline,
+                size: 22,
+                color: iconColor,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    message,
+                    style: TextStyle(color: textColor, height: 1.45),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-        if (onRetry != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: onRetry,
-              child: const Text('Coba lagi'),
-            ),
+            ],
           ),
-      ],
-    ),
-  );
+          if (onRetry != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: onRetry,
+                style: error
+                    ? TextButton.styleFrom(foregroundColor: iconColor)
+                    : null,
+                child: const Text('Coba lagi'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class AssessmentResultCard extends StatelessWidget {

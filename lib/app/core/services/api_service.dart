@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import '../../routes/app_pages.dart';
 import '../constants/api_constants.dart';
+import '../utils/api_date_parser.dart';
 import 'storage_service.dart';
 
 class ApiResponse<T> {
@@ -13,6 +14,7 @@ class ApiResponse<T> {
   final T? data;
   final int statusCode;
   final bool isMalformed;
+  final DateTime? serverTime;
 
   ApiResponse({
     required this.success,
@@ -20,6 +22,7 @@ class ApiResponse<T> {
     this.data,
     required this.statusCode,
     this.isMalformed = false,
+    this.serverTime,
   });
 }
 
@@ -180,6 +183,36 @@ class ApiService {
     }
   }
 
+  static DateTime? _extractServerTime(
+    http.Response response,
+    dynamic decoded,
+  ) {
+    const keys = ['server_time', 'current_time', 'server_now', 'now', 'timestamp'];
+    if (decoded is Map) {
+      final inner = decoded['data'];
+      if (inner is Map) {
+        for (final key in keys) {
+          final parsed = parseApiDateTime(inner[key]);
+          if (parsed != null) return parsed;
+        }
+      }
+      for (final key in keys) {
+        final parsed = parseApiDateTime(decoded[key]);
+        if (parsed != null) return parsed;
+      }
+    }
+    String? dateHeader = response.headers['date'];
+    if (dateHeader == null) {
+      for (final entry in response.headers.entries) {
+        if (entry.key.toLowerCase() == 'date') {
+          dateHeader = entry.value;
+          break;
+        }
+      }
+    }
+    return parseHttpDateHeader(dateHeader);
+  }
+
   static ApiResponse<dynamic> _handleResponse(
     http.Response response, {
     required bool auth,
@@ -190,8 +223,10 @@ class ApiService {
         Get.offAllNamed(Routes.LOGIN);
       }
     }
+    final headerServerTime = _extractServerTime(response, null);
     try {
       final decoded = jsonDecode(response.body);
+      final serverTime = _extractServerTime(response, decoded) ?? headerServerTime;
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return ApiResponse(
@@ -203,6 +238,7 @@ class ApiService {
               ? decoded['data']
               : decoded,
           statusCode: response.statusCode,
+          serverTime: serverTime,
         );
       } else {
         String? errorMsg;
@@ -245,6 +281,7 @@ class ApiService {
               errorMsg ?? 'Permintaan gagal (Kode: ${response.statusCode})',
           data: decoded,
           statusCode: response.statusCode,
+          serverTime: serverTime,
         );
       }
     } catch (_) {
@@ -253,6 +290,7 @@ class ApiService {
         message: 'Respon server tidak valid.',
         statusCode: response.statusCode,
         isMalformed: true,
+        serverTime: headerServerTime,
       );
     }
   }

@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manual Book Aplikasi SIKERA (Mahasiswa dan Admin)</title>
+  <style>
+    /* ==========================================================================
+       SIKERA Manual Book Stylesheet
+       Tokens follow DESIGN.md & lib/app/core/theme/app_theme.dart
+       Design Read: University health publication for students & admins,
+       Dial: ENERGY 2 / RHYTHM 2 / MOTION 1
+       ========================================================================== */
+    :root {
+      --primary-900: #03045E;
+      --primary-700: #0077B6;
+      --primary-600: #005A8D;
+      --primary-500: #00B4D8;
+      --primary-200: #90E0EF;
+      --primary-50: #CAF0F8;
+      --pocket-surface: #F0F9FD;
+
+      --bg-page: #F7FCFE;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #FFFFFF;
+      --bg-soft: #CAF0F8;
+      --bg-pocket: #F0F9FD;
+      --bg-code: #F0F9FD;
+
+      --text-primary: #03045E;
+      --text-secondary: #334E68;
+      --text-muted: #526D82;
+      --text-link: #005A8D;
+      --text-on-primary: #FFFFFF;
+
+      --border-subtle: #D6EAF0;
+      --border-strong: #90E0EF;
+      --border-control: #5A8296;
+
+      --success-fg: #16803C;
+      --success-bg: #EAF7EE;
+      --success-border: #8CD3A4;
+
+      --warning-fg: #8A5A12;
+      --warning-bg: #FEF7EC;
+      --warning-border: #E5BA73;
+
+      --error-fg: #C53030;
+      --error-bg: #FDF2F2;
+      --error-border: #E59898;
+
+      --focus-ring: #0077B6;
+      --svg-connector: #0077B6;
+      --shadow-card: 0 2px 8px rgba(3, 4, 94, 0.05);
+      --shadow-elevated: 0 8px 24px rgba(3, 4, 94, 0.08);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --radius-2xl: 24px;
+      --radius-pill: 999px;
+
+      --font-sans: 'Inter', 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg-page: #071A2B;
+      --bg-surface: #0D2638;
+      --bg-elevated: #12354A;
+      --bg-soft: #123E52;
+      --bg-pocket: #0F2B40;
+      --bg-code: #12354A;
+
+      --text-primary: #F1FBFD;
+      --text-secondary: #B8D5DE;
+      --text-muted: #86AAB7;
+      --text-link: #90E0EF;
+      --text-on-primary: #03045E;
+
+      --border-subtle: #1D3E53;
+      --border-strong: #2C5E7A;
+      --border-control: #5D93AD;
+
+      --success-fg: #4ADE80;
+      --success-bg: #0D2E25;
+      --success-border: #236B52;
+
+      --warning-fg: #FBBF24;
+      --warning-bg: #2D2512;
+      --warning-border: #785D22;
+
+      --error-fg: #FFB4AB;
+      --error-bg: #3D1C21;
+      --error-border: #8C3B45;
+
+      --focus-ring: #90E0EF;
+      --svg-connector: #90E0EF;
+      --shadow-card: none;
+      --shadow-elevated: none;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-size: 16px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      background-color: var(--bg-page);
+      overflow-x: clip;
+    }
+
+    /* R-39: Base pointer affordances for interactive controls */
+    a[href],
+    button:not(:disabled),
+    summary,
+    select:not(:disabled),
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    label[for] {
+      cursor: pointer;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled {
+      cursor: not-allowed;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    /* R-32: High-contrast visible focus indicator */
+    :focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    /* Skip link */
+    .skip-link {
+      position: absolute;
+      left: 16px;
+      top: -100px;
+      z-index: 1000;
+      background-color: var(--primary-700);
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      text-decoration: none;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .skip-link:focus {
+      top: 12px;
+    }
+
+    /* Top utility bar (mobile + tablet + quick controls) */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .topbar-inner {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 12px;
+      min-height: 60px;
+    }
+
+    .brand-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-primary);
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      min-height: 44px;
+      padding: 4px 6px;
+      border-radius: var(--radius-sm);
+    }
+
+    .brand-mini-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+      background-color: #FFFFFF;
+      border: 1px solid var(--border-subtle);
+      padding: 3px;
+      flex-shrink: 0;
+    }
+
+    .brand-mini-mark img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .brand-mini-meta {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+
+    .brand-mini-sub {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      line-height: 1.25;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      text-decoration: none;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .btn:hover {
+      background-color: var(--bg-pocket);
+    }
+
+    .btn:active {
+      background-color: var(--bg-soft);
+    }
+
+    .btn-primary {
+      background-color: var(--primary-700);
+      border-color: var(--primary-700);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--primary-600);
+      border-color: var(--primary-600);
+    }
+
+    .btn-primary:active {
+      background-color: var(--primary-900);
+      border-color: var(--primary-900);
+    }
+
+    html[data-theme="dark"] .btn-primary {
+      background-color: var(--primary-500);
+      border-color: var(--primary-500);
+      color: var(--primary-900);
+    }
+
+    html[data-theme="dark"] .btn-primary:hover {
+      background-color: var(--primary-200);
+      border-color: var(--primary-200);
+    }
+
+    .btn-toc-trigger {
+      display: inline-flex;
+    }
+
+    /* App Layout Shell */
+    .layout-shell {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* Sidebar / Drawer Navigation */
+    .toc-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 48;
+      background-color: rgba(3, 4, 94, 0.45);
+    }
+
+    .toc-backdrop.is-open {
+      display: block;
+    }
+
+    .toc-sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      z-index: 50;
+      width: min(320px, 88vw);
+      background-color: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      padding: 18px 16px 28px;
+      overflow-y: auto;
+      transform: translateX(-105%);
+      transition: transform 200ms ease;
+    }
+
+    .toc-sidebar.is-open {
+      transform: translateX(0);
+    }
+
+    .toc-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .toc-drawer-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin: 0;
+    }
+
+    .toc-group-label {
+      margin: 18px 0 6px;
+      padding: 0 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc-link {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border-left: 3px solid transparent;
+      text-decoration: none;
+      font-size: 0.875rem;
+      line-height: 1.35;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .toc-link:hover {
+      background-color: var(--bg-pocket);
+      color: var(--text-primary);
+    }
+
+    .toc-link.is-active {
+      background-color: var(--bg-soft);
+      border-left-color: var(--primary-700);
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    html[data-theme="dark"] .toc-link.is-active {
+      border-left-color: var(--primary-200);
+    }
+
+    .toc-link-num {
+      flex-shrink: 0;
+      font-weight: 700;
+      color: var(--text-link);
+      min-width: 22px;
+    }
+
+    .toc-link.is-hidden-by-filter {
+      display: none;
+    }
+
+    /* Main Content Column */
+    .main-column {
+      min-width: 0;
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Cover Banner */
+    .cover-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-2xl);
+      overflow: hidden;
+      box-shadow: var(--shadow-elevated);
+      margin-bottom: 24px;
+    }
+
+    /* Single deliberate brand gradient accent bar per DESIGN.md Section 23 & R-01 */
+    .cover-accent-bar {
+      height: 8px;
+      background: linear-gradient(90deg, #03045E 0%, #0077B6 55%, #00B4D8 100%);
+    }
+
+    .cover-body {
+      padding: 22px 20px 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+      align-items: center;
+    }
+
+    .cover-logo-frame {
+      width: 120px;
+      height: 120px;
+      background-color: #FFFFFF;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cover-logo-frame img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .cover-kicker {
+      margin: 0 0 6px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-link);
+    }
+
+    .cover-title {
+      margin: 0 0 10px;
+      font-size: clamp(1.65rem, 3.2vw, 2.35rem);
+      line-height: 1.18;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: -0.02em;
+    }
+
+    .cover-subtitle {
+      margin: 0 0 16px;
+      font-size: 1rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .cover-meta-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      padding: 14px 16px;
+      background-color: var(--bg-pocket);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      margin-bottom: 18px;
+    }
+
+    .cover-meta-item {
+      font-size: 0.875rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .cover-meta-item strong {
+      color: var(--text-primary);
+      display: block;
+      font-size: 0.8rem;
+      margin-bottom: 2px;
+    }
+
+    .cover-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Interactive Filter & Search Controls */
+    .filter-toolbar {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 16px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .search-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .search-label {
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .search-input-wrap {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .search-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 44px;
+      padding: 10px 14px;
+      font-family: inherit;
+      font-size: 1rem;
+      color: var(--text-primary);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-md);
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .role-filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .role-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .role-btn {
+      min-height: 44px;
+      padding: 8px 14px;
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .role-btn[aria-pressed="true"] {
+      background-color: var(--bg-soft);
+      border-color: var(--primary-700);
+      font-weight: 700;
+    }
+
+    html[data-theme="dark"] .role-btn[aria-pressed="true"] {
+      border-color: var(--primary-200);
+    }
+
+    .filter-status {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    /* Empty & Error/Recovery States (R-27) */
+    .state-panel {
+      display: none;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 28px 20px;
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .state-panel.is-visible {
+      display: block;
+    }
+
+    .state-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+      color: var(--text-primary);
+    }
+
+    .state-panel p {
+      margin: 0 0 16px;
+      color: var(--text-secondary);
+    }
+
+    /* Chapters */
+    .chapter {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 22px 18px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow-card);
+      scroll-margin-top: 80px;
+    }
+
+    .chapter.is-hidden-by-filter {
+      display: none;
+    }
+
+    .chapter-header {
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+
+    .chapter-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .chapter-index {
+      font-size: 0.875rem;
+      font-weight: 800;
+      color: var(--text-link);
+    }
+
+    .role-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-soft);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .role-tag-admin {
+      background-color: var(--warning-bg);
+      color: var(--warning-fg);
+      border-color: var(--warning-border);
+    }
+
+    h2.chapter-title {
+      margin: 0;
+      font-size: clamp(1.3rem, 2.3vw, 1.65rem);
+      line-height: 1.25;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1.125rem;
+      line-height: 1.3;
+      font-weight: 700;
+      color: var(--text-primary);
+      scroll-margin-top: 80px;
+    }
+
+    h4 {
+      margin: 16px 0 8px;
+      font-size: 1rem;
+      line-height: 1.35;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    p {
+      margin: 0 0 12px;
+    }
+
+    ul, ol {
+      margin: 0 0 14px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    li strong {
+      color: var(--text-primary);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background-color: var(--bg-code);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      word-break: break-word;
+    }
+
+    /* Callouts */
+    .callout {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-pocket);
+      margin: 16px 0;
+      color: var(--text-primary);
+    }
+
+    .callout-warning {
+      background-color: var(--warning-bg);
+      border-color: var(--warning-border);
+      color: var(--text-primary);
+    }
+
+    .callout-warning .callout-label {
+      color: var(--warning-fg);
+    }
+
+    .callout-success {
+      background-color: var(--success-bg);
+      border-color: var(--success-border);
+    }
+
+    .callout-success .callout-label {
+      color: var(--success-fg);
+    }
+
+    .callout-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: var(--text-link);
+    }
+
+    .callout-warning .callout-icon {
+      color: var(--warning-fg);
+    }
+
+    .callout-success .callout-icon {
+      color: var(--success-fg);
+    }
+
+    .callout-label {
+      display: block;
+      font-weight: 800;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+      color: var(--text-primary);
+    }
+
+    .callout p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      margin: 14px 0 18px;
+      background-color: var(--bg-surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 520px;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    th {
+      background-color: var(--bg-pocket);
+      color: var(--text-primary);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Figures / Architectural SVG Diagrams */
+    .figure-box {
+      margin: 18px 0;
+      padding: 16px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      background-color: var(--bg-pocket);
+    }
+
+    .figure-box svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .figure-caption {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* Step Blocks (varied rhythm for procedural chapters) */
+    .step-list {
+      list-style: none;
+      padding: 0;
+      margin: 14px 0 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .step-item {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      padding: 14px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+    }
+
+    .step-num {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+      background-color: var(--primary-700);
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    html[data-theme="dark"] .step-num {
+      background-color: var(--primary-500);
+      color: var(--primary-900);
+    }
+
+    .step-body > strong {
+      display: block;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .step-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Status Pill Grid (varied sizes/roles without uniform card slop) */
+    .status-matrix {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+
+    .status-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-page);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 3px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .badge-neutral {
+      background-color: var(--bg-pocket);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .badge-warning {
+      background-color: var(--warning-bg);
+      color: var(--warning-fg);
+      border: 1px solid var(--warning-border);
+    }
+
+    .badge-info {
+      background-color: var(--bg-soft);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .badge-success {
+      background-color: var(--success-bg);
+      color: var(--success-fg);
+      border: 1px solid var(--success-border);
+    }
+
+    /* Footer */
+    .manual-footer {
+      margin-top: 28px;
+      padding: 20px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 0.9rem;
+    }
+
+    .manual-footer strong {
+      color: var(--text-primary);
+    }
+
+    .print-only-toc {
+      display: none;
+    }
+
+    /* Tablet Breakpoint */
+    @media (min-width: 720px) {
+      .layout-shell {
+        padding: 24px 24px 72px;
+      }
+
+      .cover-body {
+        grid-template-columns: 152px minmax(0, 1fr);
+        padding: 28px 28px 30px;
+        gap: 24px;
+      }
+
+      .cover-logo-frame {
+        width: 152px;
+        height: 152px;
+      }
+
+      .cover-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .chapter {
+        padding: 28px 28px 26px;
+      }
+
+      .search-row {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .search-input-wrap {
+        flex: 1 1 320px;
+        max-width: 460px;
+      }
+
+      .status-row {
+        grid-template-columns: 185px minmax(0, 1fr);
+        align-items: center;
+        gap: 14px;
+      }
+    }
+
+    /* Desktop Breakpoint */
+    @media (min-width: 1080px) {
+      .topbar-inner {
+        padding: 10px 32px;
+      }
+
+      .btn-toc-trigger,
+      .toc-drawer-header,
+      .toc-backdrop {
+        display: none !important;
+      }
+
+      .layout-shell {
+        padding: 28px 32px 80px;
+        grid-template-columns: 280px minmax(0, 1fr);
+        gap: 32px;
+      }
+
+      .toc-sidebar {
+        position: sticky;
+        top: 82px;
+        transform: none;
+        width: 100%;
+        max-height: calc(100vh - 104px);
+        border-right: none;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xl);
+        padding: 18px 14px;
+        box-shadow: var(--shadow-card);
+      }
+
+      .main-column {
+        margin: 0;
+      }
+    }
+
+    /* Print / PDF Stylesheet */
+    @media print {
+      @page {
+        size: A4;
+        margin: 16mm 15mm 18mm 15mm;
+      }
+
+      html, body, html[data-theme="dark"] {
+        background: #FFFFFF !important;
+        color: #1A2B3C !important;
+        --bg-page: #FFFFFF;
+        --bg-surface: #FFFFFF;
+        --bg-pocket: #F4F9FC;
+        --bg-soft: #E5F5FA;
+        --bg-code: #F4F9FC;
+        --text-primary: #03045E;
+        --text-secondary: #1E3246;
+        --text-muted: #4A6075;
+        --text-link: #005A8D;
+        --border-subtle: #C9DCE4;
+        --border-strong: #8FC4D6;
+        --warning-bg: #FFF9EC;
+        --warning-fg: #7A4D0B;
+        --warning-border: #D9B370;
+        --success-bg: #F0FAF3;
+        --success-fg: #146B32;
+        --success-border: #8EC9A3;
+        --svg-connector: #005A8D;
+      }
+
+      .topbar,
+      .toc-sidebar,
+      .toc-backdrop,
+      .filter-toolbar,
+      .state-panel,
+      .cover-actions,
+      .btn-back-top {
+        display: none !important;
+      }
+
+      .layout-shell {
+        display: block !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .main-column {
+        max-width: none !important;
+      }
+
+      .cover-card {
+        box-shadow: none !important;
+        border: 1px solid #C9DCE4 !important;
+        break-after: page;
+        padding-bottom: 12px;
+      }
+
+      .print-only-toc {
+        display: block !important;
+        border: 1px solid #C9DCE4;
+        border-radius: 12px;
+        padding: 18px 22px;
+        margin-bottom: 20px;
+        break-after: page;
+      }
+
+      .print-only-toc h2 {
+        margin: 0 0 12px;
+        color: #03045E;
+        font-size: 1.3rem;
+      }
+
+      .print-only-toc ol {
+        margin: 0;
+        padding-left: 20px;
+      }
+
+      .print-only-toc li {
+        margin-bottom: 8px;
+      }
+
+      .print-only-toc a {
+        color: #03045E;
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      .chapter,
+      .chapter.is-hidden-by-filter {
+        display: block !important;
+        box-shadow: none !important;
+        border: 1px solid #C9DCE4 !important;
+        margin-bottom: 18px !important;
+        padding: 18px 20px !important;
+      }
+
+      .chapter {
+        break-before: auto;
+      }
+
+      .chapter-header,
+      h2, h3, h4 {
+        break-inside: avoid;
+        break-after: avoid;
+      }
+
+      .callout,
+      .figure-box,
+      .step-item,
+      .table-wrap,
+      tr,
+      .status-row {
+        break-inside: avoid;
+      }
+
+      .table-wrap {
+        overflow: visible !important;
+      }
+
+      table {
+        min-width: 0 !important;
+      }
+
+      .manual-footer {
+        box-shadow: none !important;
+        border: 1px solid #C9DCE4 !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Langsung ke isi panduan</a>
+
+  <header class="topbar" id="top-cover">
+    <div class="topbar-inner">
+      <a href="#top-cover" class="brand-mini">
+        <span class="brand-mini-mark">
+          <img src="../assets/logo/sikera_logo_putih.png" alt="Logo SIKERA" width="30" height="30">
+        </span>
+        <span class="brand-mini-meta">
+          <span>SIKERA Manual Book</span>
+          <span class="brand-mini-sub">Versi 1.0.2+4</span>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <button
+          type="button"
+          id="toc-toggle"
+          class="btn btn-toc-trigger"
+          aria-expanded="false"
+          aria-controls="toc-drawer"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="18" x2="14" y2="18"></line>
+          </svg>
+          <span>Daftar Isi</span>
+        </button>
+
+        <button type="button" id="theme-toggle" class="btn" aria-pressed="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+          <span id="theme-toggle-text">Mode Gelap</span>
+        </button>
+
+        <button type="button" id="print-btn" class="btn btn-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          <span>Cetak / Simpan PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="toc-backdrop" id="toc-backdrop" aria-hidden="true"></div>
+
+  <div class="layout-shell">
+    <nav class="toc-sidebar" id="toc-drawer" aria-label="Daftar isi manual book">
+      <div class="toc-drawer-header">
+        <p class="toc-drawer-title">Daftar Isi</p>
+        <button type="button" id="toc-close" class="btn" aria-label="Tutup daftar isi">
+          <span>Tutup</span>
+        </button>
+      </div>
+
+      <p class="toc-group-label">Dasar dan Akses Akun</p>
+      <ul class="toc-list">
+        <li><a class="toc-link is-active" href="#bab-1" data-chapter-link="bab-1"><span class="toc-link-num">1.</span><span>Pengenalan &amp; Peran Pengguna</span></a></li>
+        <li><a class="toc-link" href="#bab-2" data-chapter-link="bab-2"><span class="toc-link-num">2.</span><span>Memulai, Daftar, &amp; Masuk Akun</span></a></li>
+        <li><a class="toc-link" href="#bab-3" data-chapter-link="bab-3"><span class="toc-link-num">3.</span><span>Navigasi Utama &amp; Beranda</span></a></li>
+      </ul>
+
+      <p class="toc-group-label">Panduan Mahasiswa</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#bab-4" data-chapter-link="bab-4"><span class="toc-link-num">4.</span><span>Edukasi, Pre-Test, &amp; Post-Test</span></a></li>
+        <li><a class="toc-link" href="#bab-5" data-chapter-link="bab-5"><span class="toc-link-num">5.</span><span>Catat Haid &amp; Kalkulator Siklus</span></a></li>
+        <li><a class="toc-link" href="#bab-6" data-chapter-link="bab-6"><span class="toc-link-num">6.</span><span>Kalkulator IMT &amp; Riwayat</span></a></li>
+      </ul>
+
+      <p class="toc-group-label">Profil &amp; Panduan Admin</p>
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#bab-7" data-chapter-link="bab-7"><span class="toc-link-num">7.</span><span>Profil, Tema, &amp; Keluar Akun</span></a></li>
+        <li><a class="toc-link" href="#bab-8" data-chapter-link="bab-8"><span class="toc-link-num">8.</span><span>Khusus Admin: Kelola Soal</span></a></li>
+        <li><a class="toc-link" href="#bab-9" data-chapter-link="bab-9"><span class="toc-link-num">9.</span><span>Kendala Umum &amp; Cakupan Fitur</span></a></li>
+      </ul>
+    </nav>
+
+    <main class="main-column" id="main-content">
+      <!-- Cover Card -->
+      <section class="cover-card" aria-labelledby="doc-title">
+        <div class="cover-accent-bar"></div>
+        <div class="cover-body">
+          <div class="cover-logo-frame">
+            <img
+              src="../assets/logo/sikera_logo_putih.png"
+              alt="Logo resmi aplikasi SIKERA"
+              width="132"
+              height="132"
+              fetchpriority="high"
+            >
+          </div>
+          <div>
+            <p class="cover-kicker">Manual Book Resmi Aplikasi Mobile dan Web</p>
+            <h1 class="cover-title" id="doc-title">Manual Book Aplikasi SIKERA</h1>
+            <p class="cover-subtitle">
+              Panduan penggunaan lengkap untuk Mahasiswa dan Admin pada aplikasi Sistem Informasi Kesehatan Reproduksi Remaja &amp; Edukasi Mahasiswa.
+            </p>
+
+            <div class="cover-meta-grid">
+              <div class="cover-meta-item">
+                <strong>Versi Aplikasi</strong>
+                1.0.2+4 (Flutter Android, iOS, dan Web)
+              </div>
+              <div class="cover-meta-item">
+                <strong>Tim Pengembang</strong>
+                D3 Kebidanan &amp; S1 Sistem Informasi Universitas Bengkulu
+              </div>
+              <div class="cover-meta-item">
+                <strong>Sasaran Pembaca</strong>
+                Mahasiswa dan Admin Pengelola Soal
+              </div>
+              <div class="cover-meta-item">
+                <strong>Kontak Pengelola</strong>
+                Nayzilaramadani06@gmail.com, rivan@rivan.my.id
+              </div>
+            </div>
+
+            <div class="cover-actions">
+              <a href="#bab-4" class="btn btn-primary">Mulai Panduan Belajar Mahasiswa</a>
+              <a href="#bab-8" class="btn">Buka Panduan Khusus Admin</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Print-only Table of Contents (for A4 PDF export) -->
+      <section class="print-only-toc" aria-label="Daftar isi cetak">
+        <h2>Daftar Isi</h2>
+        <ol>
+          <li><a href="#bab-1">Pengenalan SIKERA dan Peran Pengguna</a></li>
+          <li><a href="#bab-2">Memulai Aplikasi, Pendaftaran, dan Masuk Akun</a></li>
+          <li><a href="#bab-3">Navigasi Utama dan Halaman Beranda</a></li>
+          <li><a href="#bab-4">Edukasi Kesehatan Reproduksi, Pre-Test, dan Post-Test Akhir</a></li>
+          <li><a href="#bab-5">Pemantauan Mandiri: Catat Haid dan Kalkulator Siklus</a></li>
+          <li><a href="#bab-6">Pemantauan Mandiri: Kalkulator Indeks Massa Tubuh (IMT)</a></li>
+          <li><a href="#bab-7">Profil Pengguna, Pengaturan Tampilan, dan Keluar Akun</a></li>
+          <li><a href="#bab-8">Panduan Khusus Admin: Kelola Pre-Test dan Post-Test</a></li>
+          <li><a href="#bab-9">Penanganan Kendala Umum, Aksesibilitas, dan Catatan Fitur</a></li>
+        </ol>
+      </section>
+
+      <!-- Medical Notice -->
+      <div class="callout callout-warning" role="note">
+        <svg class="callout-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 9v4"></path>
+          <path d="M12 17h.01"></path>
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        </svg>
+        <div>
+          <span class="callout-label">Batasan Medis dan Penggunaan</span>
+          <p>
+            Materi edukasi, panduan warna darah haid, skor nyeri NRS, perhitungan PBAC, skor WaLIDD, prediksi siklus haid, dan kalkulator IMT berfungsi sebagai media edukasi serta skrining mandiri. Hasilnya bukan diagnosis medis dan bukan pengganti pemeriksaan oleh tenaga kesehatan profesional.
+          </p>
+        </div>
+      </div>
+
+      <!-- Interactive Filter Toolbar -->
+      <section class="filter-toolbar" aria-label="Filter dan pencarian panduan">
+        <div class="search-row">
+          <label for="manual-search" class="search-label">Cari bagian panduan</label>
+          <div class="search-input-wrap">
+            <input
+              type="search"
+              id="manual-search"
+              class="search-input"
+              placeholder="Contoh: PBAC, Post-Test, Google, Pre-Test, IMT"
+            >
+            <button type="button" id="clear-search" class="btn" hidden>Hapus</button>
+          </div>
+        </div>
+
+        <div class="role-filter-row">
+          <div class="role-buttons" role="group" aria-label="Filter bab menurut peran pembaca">
+            <button type="button" class="role-btn" data-role-filter="all" aria-pressed="true">Semua Bab (9)</button>
+            <button type="button" class="role-btn" data-role-filter="student" aria-pressed="false">Fokus Mahasiswa</button>
+            <button type="button" class="role-btn" data-role-filter="admin" aria-pressed="false">Fokus Admin</button>
+          </div>
+          <p class="filter-status" id="filter-status" aria-live="polite">Menampilkan 9 dari 9 bab panduan.</p>
+        </div>
+      </section>
+
+      <!-- Empty State for Search -->
+      <section class="state-panel" id="empty-state" aria-live="polite">
+        <h2>Bagian panduan tidak ditemukan</h2>
+        <p id="empty-state-message">Tidak ada bab yang cocok dengan kata kunci yang Anda ketik.</p>
+        <button type="button" id="reset-filters-btn" class="btn btn-primary">Tampilkan Semua Bab</button>
+      </section>
+
+      <!-- BAB 1 -->
+      <article class="chapter" id="bab-1" data-roles="student admin">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 1</span>
+            <span class="role-tag">Mahasiswa &amp; Admin</span>
+          </div>
+          <h2 class="chapter-title">Pengenalan SIKERA dan Peran Pengguna</h2>
+        </header>
+
+        <p>
+          SIKERA (Sistem Informasi Kesehatan Reproduksi Remaja &amp; Edukasi Mahasiswa) adalah aplikasi edukasi kesehatan reproduksi kampus yang menggabungkan materi pembelajaran terstruktur, evaluasi pemahaman (Pre-Test, Post-Test, dan perhitungan N-Gain), serta pemantauan kesehatan mandiri bagi mahasiswa.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Peran Akun</th>
+                <th>Menu Navigasi Utama</th>
+                <th>Hak Akses Fitur</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Mahasiswa</strong></td>
+                <td>3 tab bawah: <code>Beranda</code>, <code>Edukasi</code>, <code>Profil</code></td>
+                <td>Pencarian modul, pembelajaran modul, Pre-Test per modul, Post-Test Akhir, Catat Haid (khusus akun mahasiswi), Kalkulator Mandiri, Kalkulator IMT, dan pengaturan Profil.</td>
+              </tr>
+              <tr>
+                <td><strong>Admin</strong> (<code>admin</code>, <code>super_admin</code>, <code>superadmin</code>)</td>
+                <td>4 tab: <code>Beranda</code>, <code>Pre-Test</code> (<code>Kelola Pre-Test</code>), <code>Post-Test</code> (<code>Kelola Post-Test</code>), <code>Profil</code></td>
+                <td>Seluruh fungsi Beranda dan Profil, ditambah pengelolaan bank soal Pre-Test per modul dan bank soal Post-Test Akhir.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure class="figure-box">
+          <svg viewBox="0 0 760 220" role="img" aria-labelledby="flow-svg-title">
+            <title id="flow-svg-title">Diagram alur awal aplikasi SIKERA dari Splash menuju Beranda Mahasiswa atau Admin</title>
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-connector)"></path>
+              </marker>
+            </defs>
+            <rect x="16" y="72" width="112" height="64" rx="12" fill="#CAF0F8" stroke="#0077B6" stroke-width="1.5"></rect>
+            <text x="72" y="99" text-anchor="middle" font-size="13" font-weight="700" fill="#03045E">Splash (3 dtk)</text>
+            <text x="72" y="118" text-anchor="middle" font-size="11" fill="#334E68">Cek sesi lokal</text>
+
+            <line x1="128" y1="104" x2="174" y2="104" stroke="var(--svg-connector)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+            <rect x="180" y="20" width="142" height="58" rx="12" fill="#FFFFFF" stroke="#5A8296" stroke-width="1.5"></rect>
+            <text x="251" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#03045E">Onboarding (3 Hal.)</text>
+            <text x="251" y="63" text-anchor="middle" font-size="11" fill="#334E68">Pengguna baru</text>
+
+            <rect x="180" y="132" width="142" height="58" rx="12" fill="#FFFFFF" stroke="#5A8296" stroke-width="1.5"></rect>
+            <text x="251" y="157" text-anchor="middle" font-size="12.5" font-weight="700" fill="#03045E">Masuk / Daftar</text>
+            <text x="251" y="175" text-anchor="middle" font-size="11" fill="#334E68">Email atau Google</text>
+
+            <line x1="150" y1="104" x2="150" y2="49" stroke="var(--svg-connector)" stroke-width="1.5"></line>
+            <line x1="150" y1="49" x2="174" y2="49" stroke="var(--svg-connector)" stroke-width="1.5" marker-end="url(#arrow)"></line>
+            <line x1="150" y1="104" x2="150" y2="161" stroke="var(--svg-connector)" stroke-width="1.5"></line>
+            <line x1="150" y1="161" x2="174" y2="161" stroke="var(--svg-connector)" stroke-width="1.5" marker-end="url(#arrow)"></line>
+            <line x1="251" y1="78" x2="251" y2="126" stroke="var(--svg-connector)" stroke-width="1.5" marker-end="url(#arrow)"></line>
+
+            <line x1="322" y1="161" x2="372" y2="161" stroke="var(--svg-connector)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+            <rect x="378" y="126" width="154" height="70" rx="12" fill="#F0F9FD" stroke="#0077B6" stroke-width="1.5"></rect>
+            <text x="455" y="152" text-anchor="middle" font-size="12.5" font-weight="700" fill="#03045E">Persetujuan Legal</text>
+            <text x="455" y="170" text-anchor="middle" font-size="11" fill="#334E68">Syarat &amp; Privasi</text>
+            <text x="455" y="185" text-anchor="middle" font-size="10.5" fill="#526D82">(wajib per akun)</text>
+
+            <line x1="532" y1="161" x2="578" y2="161" stroke="var(--svg-connector)" stroke-width="2" marker-end="url(#arrow)"></line>
+
+            <rect x="584" y="46" width="158" height="62" rx="12" fill="#03045E"></rect>
+            <text x="663" y="73" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Beranda Mahasiswa</text>
+            <text x="663" y="92" text-anchor="middle" font-size="11" fill="#CAF0F8">3 Tab Navigasi Bawah</text>
+
+            <rect x="584" y="130" width="158" height="62" rx="12" fill="#0077B6"></rect>
+            <text x="663" y="157" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Beranda Admin</text>
+            <text x="663" y="176" text-anchor="middle" font-size="11" fill="#FFFFFF">4 Tab / Rail Admin</text>
+
+            <line x1="556" y1="161" x2="556" y2="77" stroke="var(--svg-connector)" stroke-width="1.5"></line>
+            <line x1="556" y1="77" x2="578" y2="77" stroke="var(--svg-connector)" stroke-width="1.5" marker-end="url(#arrow)"></line>
+          </svg>
+          <figcaption class="figure-caption">Gambar 1.1: Alur pemeriksaan sesi saat aplikasi dibuka hingga masuk ke halaman utama.</figcaption>
+        </figure>
+      </article>
+
+      <!-- BAB 2 -->
+      <article class="chapter" id="bab-2" data-roles="student admin">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 2</span>
+            <span class="role-tag">Mahasiswa &amp; Admin</span>
+          </div>
+          <h2 class="chapter-title">Memulai Aplikasi, Pendaftaran, dan Masuk Akun</h2>
+        </header>
+
+        <h3 id="bab-2-1">2.1 Layar Pembuka (Splash) dan Onboarding</h3>
+        <p>
+          Saat pertama kali dibuka, layar pembuka menampilkan logo SIKERA beserta keterangan <em>Edukasi &amp; Kesehatan Kampus</em> selama sekitar 3 detik. Pengguna yang belum pernah menyelesaikan pengenalan akan masuk ke 3 halaman Onboarding:
+        </p>
+        <ol>
+          <li><strong>Selamat Datang!</strong> Pengenalan singkat mengenai materi edukasi kesehatan reproduksi dan panduan perawatan diri.</li>
+          <li><strong>Edukasi &amp; Pemantauan Mandiri.</strong> Ringkasan fitur modul belajar, catat siklus haid, status gizi, dan tanya konselor.</li>
+          <li><strong>Siap Untuk Memulai?</strong> Ajakan masuk atau membuat akun baru.</li>
+        </ol>
+        <p>
+          Geser layar ke kiri/kanan atau ketuk <strong>Selanjutnya</strong> untuk pindah halaman. Tombol <strong>Lewati</strong> tersedia di kanan atas pada halaman 1 dan 2, sedangkan tombol <strong>Masuk ke Aplikasi</strong> berada di halaman 3. Status selesai onboarding tersimpan di perangkat agar tidak tampil berulang kali.
+        </p>
+
+        <h3 id="bab-2-2">2.2 Masuk ke Akun</h3>
+        <p>Pada halaman <strong>Masuk ke akunmu</strong>, tersedia dua cara masuk:</p>
+        <ul class="step-list">
+          <li class="step-item">
+            <span class="step-num">1</span>
+            <div class="step-body">
+              <strong>Masuk dengan Email dan Kata Sandi</strong>
+              <p>Masukkan alamat email terdaftar (format <code>nama@kampus.ac.id</code>) dan kata sandi. Gunakan ikon mata di kanan kolom sandi untuk melihat atau menyembunyikan karakter, lalu ketuk <strong>Masuk</strong>.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">2</span>
+            <div class="step-body">
+              <strong>Masuk dengan Google</strong>
+              <p>Ketuk <strong>Masuk dengan Google</strong> untuk melakukan autentikasi lewat browser sistem (OAuth 2.0 dengan PKCE). Setelah akun Google dikonfirmasi, aplikasi langsung memverifikasi sesi ke server SIKERA.</p>
+            </div>
+          </li>
+        </ul>
+        <p>
+          Jika belum memiliki akun, ketuk <strong>Daftar Mahasiswa</strong> di bawah formulir. Tautan <strong>Syarat &amp; Ketentuan</strong> dan <strong>Kebijakan Privasi</strong> juga dapat dibaca langsung sebelum masuk.
+        </p>
+
+        <h3 id="bab-2-3">2.3 Pendaftaran Mahasiswa Baru</h3>
+        <p>
+          Pada halaman <strong>Pendaftaran Mahasiswa</strong>, pengguna dapat memilih <strong>Daftar dengan Google</strong> atau mengisi formulir manual yang terbagi menjadi dua bagian, lalu mengetuk <strong>Daftar Akun Sekarang</strong>.
+        </p>
+
+        <h4>Bagian 1: Data Pribadi Mahasiswa</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kolom Isian</th>
+                <th>Status</th>
+                <th>Ketentuan / Pilihan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Nama Lengkap</strong></td>
+                <td>Wajib</td>
+                <td>Nama lengkap mahasiswa (disarankan sesuai KTM).</td>
+              </tr>
+              <tr>
+                <td><strong>Inisial</strong></td>
+                <td>Opsional</td>
+                <td>Contoh: <code>AP</code>. Membantu menjaga privasi pada tampilan diskusi.</td>
+              </tr>
+              <tr>
+                <td><strong>Usia (Tahun)</strong></td>
+                <td>Wajib</td>
+                <td>Angka antara <code>15</code> sampai <code>40</code> tahun.</td>
+              </tr>
+              <tr>
+                <td><strong>Jenis Kelamin</strong></td>
+                <td>Wajib</td>
+                <td>Pilih <code>Perempuan</code> atau <code>Laki-laki</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Agama</strong></td>
+                <td>Wajib</td>
+                <td><code>Islam</code>, <code>Kristen Protestan</code>, <code>Katolik</code>, <code>Hindu</code>, <code>Buddha</code>, atau <code>Konghucu</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Pendidikan Terakhir</strong></td>
+                <td>Wajib</td>
+                <td><code>SMA/SMK/MA/Sederajat</code>, <code>Diploma (D3/D4)</code>, atau <code>Sarjana (S1)</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Bagian 2: Informasi Akademik &amp; Akun</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kolom Isian</th>
+                <th>Status</th>
+                <th>Ketentuan / Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>NIM</strong></td>
+                <td>Opsional</td>
+                <td>Nomor Induk Mahasiswa; tidak boleh sama jika sudah terdaftar.</td>
+              </tr>
+              <tr>
+                <td><strong>Program Studi</strong></td>
+                <td>Wajib</td>
+                <td>Nama program studi mahasiswa.</td>
+              </tr>
+              <tr>
+                <td><strong>Fakultas</strong></td>
+                <td>Opsional</td>
+                <td>Nama fakultas mahasiswa.</td>
+              </tr>
+              <tr>
+                <td><strong>Email Aktif</strong></td>
+                <td>Wajib</td>
+                <td>Format email valid, unik, dan dipakai saat login.</td>
+              </tr>
+              <tr>
+                <td><strong>Kata Sandi &amp; Konfirmasi</strong></td>
+                <td>Wajib</td>
+                <td>Minimal <code>6</code> karakter dan kedua kolom harus sama persis.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="bab-2-4">2.4 Persetujuan Syarat &amp; Ketentuan serta Kebijakan Privasi</h3>
+        <p>
+          Sebelum mengakses Beranda untuk pertama kali pada suatu perangkat, setiap akun wajib menyelesaikan halaman <strong>Persetujuan</strong>:
+        </p>
+        <ol>
+          <li>Ketuk <strong>Syarat &amp; Ketentuan</strong> dan <strong>Kebijakan Privasi</strong> jika ingin meninjau isi dokumen lengkap.</li>
+          <li>Centang kotak persetujuan di bagian bawah halaman.</li>
+          <li>Ketuk <strong>Lanjutkan</strong> (tombol hanya aktif setelah kotak dicentang). Untuk membatalkan, ketuk <strong>Keluar</strong> di kanan atas agar sesi dihapus.</li>
+        </ol>
+        <div class="callout" role="note">
+          <svg class="callout-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <div>
+            <span class="callout-label">Catatan Status Dokumen Legal</span>
+            <p>
+              Dokumen legal yang terpasang di aplikasi saat ini ditandai sebagai draf untuk beberapa poin tata kelola pengelola (seperti konfirmasi alur evaluasi global dan masa retensi data). Status persetujuan disimpan di perangkat berdasarkan ID akun.
+            </p>
+          </div>
+        </div>
+      </article>
+
+      <!-- BAB 3 -->
+      <article class="chapter" id="bab-3" data-roles="student admin">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 3</span>
+            <span class="role-tag">Mahasiswa &amp; Admin</span>
+          </div>
+          <h2 class="chapter-title">Navigasi Utama dan Halaman Beranda</h2>
+        </header>
+
+        <h3 id="bab-3-1">3.1 Bilah Navigasi Mahasiswa dan Admin</h3>
+        <ul>
+          <li><strong>Akun Mahasiswa:</strong> Menggunakan 3 tab navigasi bawah: <strong>Beranda</strong>, <strong>Edukasi</strong>, dan <strong>Profil</strong>.</li>
+          <li><strong>Akun Admin pada ponsel (&lt; 720 px):</strong> Menggunakan 4 tab navigasi bawah: <strong>Beranda</strong>, <strong>Pre-Test</strong>, <strong>Post-Test</strong>, dan <strong>Profil</strong>.</li>
+          <li><strong>Akun Admin pada tablet/desktop (&gt;= 720 px):</strong> Menggunakan bilah navigasi samping kiri (<em>Navigation Rail</em>) bertajuk <strong>SIKERA Admin</strong> dengan menu <strong>Beranda</strong>, <strong>Kelola Pre-Test</strong>, <strong>Kelola Post-Test</strong>, dan <strong>Profil</strong>.</li>
+        </ul>
+
+        <figure class="figure-box">
+          <svg viewBox="0 0 760 215" role="img" aria-labelledby="home-svg-title">
+            <title id="home-svg-title">Skema elemen halaman Beranda SIKERA dan perbandingan bilah navigasi Mahasiswa serta Admin</title>
+            <rect x="18" y="16" width="340" height="182" rx="16" fill="#FFFFFF" stroke="#90E0EF" stroke-width="1.5"></rect>
+            <text x="36" y="42" font-size="13" font-weight="800" fill="#03045E">Struktur Halaman Beranda</text>
+            <rect x="36" y="54" width="304" height="28" rx="8" fill="#F0F9FD" stroke="#D6EAF0"></rect>
+            <text x="48" y="72" font-size="11.5" fill="#334E68">Header SIKERA + Sapaan + Ikon Profil</text>
+            <rect x="36" y="88" width="304" height="26" rx="8" fill="#FFFFFF" stroke="#5A8296"></rect>
+            <text x="48" y="105" font-size="11.5" fill="#526D82">Cari modul edukasi...</text>
+            <rect x="36" y="120" width="304" height="34" rx="8" fill="#CAF0F8" stroke="#0077B6"></rect>
+            <text x="48" y="141" font-size="11.5" font-weight="700" fill="#03045E">Carousel Ruang Belajar (Progres &amp; CTA)</text>
+            <rect x="36" y="160" width="304" height="26" rx="8" fill="#F0F9FD" stroke="#D6EAF0"></rect>
+            <text x="48" y="177" font-size="11" font-weight="600" fill="#03045E">Jelajah Layanan: Edukasi | Catat Haid | Kalkulator IMT</text>
+
+            <rect x="394" y="16" width="348" height="82" rx="14" fill="#FFFFFF" stroke="#D6EAF0" stroke-width="1.5"></rect>
+            <text x="412" y="42" font-size="12.5" font-weight="700" fill="#03045E">Bilah Bawah Mahasiswa (3 Tab)</text>
+            <rect x="412" y="54" width="98" height="28" rx="8" fill="#0077B6"></rect>
+            <text x="461" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">Beranda</text>
+            <rect x="518" y="54" width="98" height="28" rx="8" fill="#F0F9FD" stroke="#D6EAF0"></rect>
+            <text x="567" y="72" text-anchor="middle" font-size="11" font-weight="600" fill="#334E68">Edukasi</text>
+            <rect x="624" y="54" width="98" height="28" rx="8" fill="#F0F9FD" stroke="#D6EAF0"></rect>
+            <text x="673" y="72" text-anchor="middle" font-size="11" font-weight="600" fill="#334E68">Profil</text>
+
+            <rect x="394" y="114" width="348" height="84" rx="14" fill="#FFFFFF" stroke="#D6EAF0" stroke-width="1.5"></rect>
+            <text x="412" y="140" font-size="12.5" font-weight="700" fill="#03045E">Bilah Admin (4 Tab / Navigation Rail)</text>
+            <rect x="412" y="152" width="74" height="28" rx="8" fill="#F0F9FD" stroke="#D6EAF0"></rect>
+            <text x="449" y="170" text-anchor="middle" font-size="10.5" font-weight="600" fill="#334E68">Beranda</text>
+            <rect x="492" y="152" width="76" height="28" rx="8" fill="#CAF0F8" stroke="#0077B6"></rect>
+            <text x="530" y="170" text-anchor="middle" font-size="10.5" font-weight="700" fill="#03045E">Pre-Test</text>
+            <rect x="574" y="152" width="76" height="28" rx="8" fill="#CAF0F8" stroke="#0077B6"></rect>
+            <text x="612" y="170" text-anchor="middle" font-size="10.5" font-weight="700" fill="#03045E">Post-Test</text>
+            <rect x="656" y="152" width="68" height="28" rx="8" fill="#F0F9FD" stroke="#D6EAF0"></rect>
+            <text x="690" y="170" text-anchor="middle" font-size="10.5" font-weight="600" fill="#334E68">Profil</text>
+          </svg>
+          <figcaption class="figure-caption">Gambar 3.1: Komposisi halaman Beranda dan perbedaan bilah navigasi Mahasiswa vs Admin.</figcaption>
+        </figure>
+
+        <h3 id="bab-3-2">3.2 Bagian-Bagian Halaman Beranda</h3>
+        <ol>
+          <li><strong>Header dan Sapaan Personal:</strong> Menampilkan logo SIKERA, tombol ikon <strong>Buka profil</strong> di kanan atas, dan sapaan <code>Halo, &lt;Nama Depan&gt;</code>.</li>
+          <li><strong>Kolom Pencarian Modul:</strong> Ketik judul modul pada kolom <strong>Cari modul edukasi</strong> untuk menyaring modul secara langsung. Ketuk hasil pencarian untuk membuka Detail Modul, atau ketuk tombol silang untuk menghapus pencarian.</li>
+          <li><strong>Carousel Ruang Belajar:</strong> Menampilkan banner modul aktif dari server, jumlah modul selesai, jumlah submateri tuntas, persentase, progress bar, dan tombol aksi dinamis (<strong>Mulai Belajar</strong>, <strong>Lanjutkan Belajar</strong>, atau <strong>Baca Ulang Materi</strong>). Slide bergeser otomatis setiap 4 detik (berhenti jika pengaturan kurangi animasi perangkat aktif), atau dapat digeser manual dan dikendalikan lewat tombol panah kiri/kanan serta tautan <strong>Semua modul</strong>.</li>
+          <li><strong>Jelajah Layanan:</strong> Berisi tiga pintasan langsung ke <strong>Edukasi</strong>, <strong>Catat Haid</strong>, dan <strong>Kalkulator IMT</strong>.</li>
+          <li><strong>Segarkan Data:</strong> Tarik layar ke bawah untuk memuat ulang ringkasan beranda terbaru.</li>
+        </ol>
+      </article>
+
+      <!-- BAB 4 -->
+      <article class="chapter" id="bab-4" data-roles="student">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 4</span>
+            <span class="role-tag">Panduan Mahasiswa</span>
+          </div>
+          <h2 class="chapter-title">Edukasi Kesehatan Reproduksi, Pre-Test, dan Post-Test Akhir</h2>
+        </header>
+
+        <h3 id="bab-4-1">4.1 Tab Edukasi (Materi)</h3>
+        <p>
+          Halaman <strong>Materi</strong> menampilkan kartu <strong>Kemajuan belajar</strong> di bagian atas (indikator lingkaran persentase rata-rata, bar progres per modul, jumlah submateri tuntas, dan tombol lanjutkan modul aktif) diikuti daftar modul pada bagian <strong>Pilih materi</strong>. Setiap kartu modul memperlihatkan status progres: <code>Pre-Test wajib</code>, <code>Belum dimulai</code>, <code>Sedang dipelajari</code>, atau <code>Selesai</code>.
+        </p>
+
+        <h3 id="bab-4-2">4.2 Langkah 1: Pre-Test Modul</h3>
+        <p>
+          Saat membuka modul yang Pre-Test-nya belum dikerjakan, halaman Detail Modul menampilkan panel <strong>Pre-Test Sebelum Mengakses Materi</strong>. Daftar submateri baru terbuka setelah Pre-Test diselesaikan.
+        </p>
+        <ul>
+          <li>Ketuk <strong>Mulai Pre-Test Modul X</strong> untuk masuk ke layar pengerjaan soal.</li>
+          <li>Soal pilihan ganda tampil satu per satu dengan penunjuk posisi (<code>Soal 1 dari N</code>), jumlah terjawab, dan progress bar.</li>
+          <li>Pilih jawaban, gunakan panah kiri untuk meninjau soal sebelumnya, dan ketuk <strong>Berikutnya</strong> hingga soal terakhir.</li>
+          <li>Tombol <strong>Kirim Jawaban</strong> aktif setelah seluruh soal terjawab. Setelah terkirim, aplikasi langsung membuka Detail Modul dan menampilkan daftar submateri.</li>
+        </ul>
+
+        <h3 id="bab-4-3">4.3 Langkah 2: Membaca Submateri (Flipbook dan Video)</h3>
+        <p>
+          Pada Detail Modul yang sudah terbuka, submateri ditampilkan berurutan dengan kode topik. Submateri berikutnya dapat berstatus <strong>Terkunci</strong> hingga submateri sebelumnya diselesaikan, sedangkan yang telah tuntas bertanda <strong>Selesai dipelajari</strong>.
+        </p>
+        <ul>
+          <li><strong>Pembaca Flipbook:</strong> Jika submateri memiliki file PDF, halaman PDF dimuat mulai dari halaman pertama sebagai sampul. Konten bacaan HTML dipaginasi menjadi halaman buku dengan sampul bertombol <strong>Mulai Membaca</strong>.</li>
+          <li><strong>Video Pembelajaran:</strong> Submateri bertanda <strong>Video</strong> menampilkan pemutar video YouTube terintegrasi pada halaman terakhir flipbook (atau langsung di halaman baca jika tidak memakai PDF).</li>
+          <li><strong>Kontrol Navigasi Flipbook:</strong> Geser layar ke kiri atau kanan, tekan tombol <strong>Halaman sebelumnya</strong> / <strong>Halaman berikutnya</strong> di bawah, tekan <strong>Kembali ke sampul</strong> di kanan atas, atau gunakan keyboard fisik (tombol panah kiri/kanan, <code>Home</code>, dan <code>End</code>).</li>
+          <li><strong>Menandai Selesai:</strong> Pada halaman terakhir, ketuk <strong>Selesai Membaca</strong> (atau <strong>Selesai Menonton</strong>) untuk mencatat penyelesaian submateri.</li>
+        </ul>
+
+        <h3 id="bab-4-4">4.4 Langkah 3: Post-Test Akhir dan Hasil N-Gain</h3>
+        <p>
+          Evaluasi akhir berupa kartu <strong>Post-Test Akhir</strong> tampil di tab Materi dan di Detail Modul. Kartu ini memiliki empat status sesuai perkembangan belajar mahasiswa:
+        </p>
+
+        <div class="status-matrix">
+          <div class="status-row">
+            <span class="status-badge badge-neutral">Belum Terbuka</span>
+            <span>Masih ada modul yang belum tuntas. Kartu menampilkan jumlah modul yang selesai dan tombol <strong>Lihat Daftar Modul</strong>.</span>
+          </div>
+          <div class="status-row">
+            <span class="status-badge badge-warning">Menunggu 3 Hari</span>
+            <span>Semua modul sudah tuntas, namun masa tunggu (bawaan 3 hari) masih berjalan. Kartu menampilkan hitung mundur dan tanggal waktu terbuka.</span>
+          </div>
+          <div class="status-row">
+            <span class="status-badge badge-info">Tersedia Sekarang</span>
+            <span>Masa tunggu telah selesai dan tombol <strong>Mulai Post-Test Akhir</strong> sudah dapat dikerjakan.</span>
+          </div>
+          <div class="status-row">
+            <span class="status-badge badge-success">Post-Test Selesai</span>
+            <span>Evaluasi selesai dikerjakan. Kartu meringkas skor akhir, skor N-Gain, dan kategori efektivitas.</span>
+          </div>
+        </div>
+
+        <p>
+          Setelah menyelesaikan evaluasi pada halaman <strong>Hasil Evaluasi</strong>, aplikasi menampilkan <strong>Nilai Diperoleh</strong> (<code>/ 100</code>), perbandingan <strong>Nilai Pre-Test</strong> dan <strong>Nilai Post-Test</strong>, <strong>Skor N-Gain</strong> beserta kategori efektivitas, serta <strong>Poin Kaspro Didapat</strong>.
+        </p>
+      </article>
+
+      <!-- BAB 5 -->
+      <article class="chapter" id="bab-5" data-roles="student">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 5</span>
+            <span class="role-tag">Panduan Mahasiswa</span>
+          </div>
+          <h2 class="chapter-title">Pemantauan Mandiri: Catat Haid dan Kalkulator Siklus</h2>
+        </header>
+
+        <p>
+          Halaman <strong>Catat Haid</strong> dapat dibuka dari bagian <strong>Jelajah Layanan</strong> di Beranda dan terdiri atas empat tab: <strong>Catatan</strong>, <strong>Prediksi</strong>, <strong>Riwayat</strong>, dan <strong>Kalkulator</strong>.
+        </p>
+
+        <h3 id="bab-5-1">5.1 Ketentuan Akses 4 Tab</h3>
+        <ul>
+          <li><strong>Tab Catatan, Prediksi, dan Riwayat:</strong> Khusus bagi <strong>akun mahasiswi (Perempuan) yang sudah masuk</strong>. Jika belum login, layar mengarahkan pengguna untuk masuk; jika masuk dengan akun Laki-laki, layar menampilkan pemberitahuan khusus mahasiswi dan pintasan <strong>Buka kalkulator</strong>.</li>
+          <li><strong>Tab Kalkulator:</strong> Terbuka untuk umum (dapat dipakai tanpa login dan tidak menyimpan catatan ke riwayat maupun menambah poin).</li>
+        </ul>
+
+        <h3 id="bab-5-2">5.2 Mengisi Formulir Tab Catatan (5 Bagian)</h3>
+        <ol class="step-list">
+          <li class="step-item">
+            <span class="step-num">1</span>
+            <div class="step-body">
+              <strong>Pola Haid</strong>
+              <p>Isi <strong>Usia haid pertama</strong> (opsional, <code>8–25</code> tahun), <strong>Panjang siklus</strong> (<code>15–60</code> hari, bawaan <code>28</code>), dan pilih keteraturan siklus (<code>Teratur</code> atau <code>Tidak teratur</code>).</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">2</span>
+            <div class="step-body">
+              <strong>Tanggal Haid</strong>
+              <p>Pilih <strong>Tanggal mulai</strong> (tidak boleh melewati hari ini) dan <strong>Tanggal selesai</strong>. Jika haid masih berlangsung, kosongkan tanggal selesai atau ketuk <strong>Haid masih berlangsung</strong> lalu isi <strong>Perkiraan durasi haid</strong> (<code>1–14</code> hari).</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">3</span>
+            <div class="step-body">
+              <strong>Volume, Warna Darah, dan PBAC</strong>
+              <p>Pilih <strong>Level aliran</strong> (Ringan, Sedang, Deras, Sangat deras), <strong>Warna darah</strong>, dan <strong>Konsistensi darah</strong>. Aktifkan sakelar <strong>Sertakan pencatatan PBAC</strong> jika ingin menghitung skor volume darah berdasarkan pemakaian pembalut dan gumpalan <strong>selama satu siklus</strong>, lalu ketuk <strong>Hitung skor PBAC</strong> untuk melihat hasil skrining.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">4</span>
+            <div class="step-body">
+              <strong>Nyeri dan Aktivitas (NRS &amp; WaLIDD)</strong>
+              <p>Atur slider <strong>Skor nyeri NRS</strong> (<code>0–10</code>), pilih <strong>Dampak pada aktivitas (W)</strong>, centang <strong>Lokasi nyeri (L)</strong> (Perut bawah, Pinggang, Paha dalam), dan isi <strong>Jumlah hari nyeri (D)</strong> (<code>0–30</code> hari). Ketuk <strong>Hitung skor WaLIDD</strong> untuk melihat hasil skrining dismenore. Catatan: jika NRS bernilai <code>0</code>, bagian W, L, dan D harus tetap nol/kosong.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">5</span>
+            <div class="step-body">
+              <strong>Gejala, Catatan Pribadi, dan Simpan</strong>
+              <p>Pilih chip gejala yang dialami (seperti Kram Perut, Sakit Kepala, Lelah/Lemas, dan lainnya), tambahkan <strong>Catatan pribadi (opsional)</strong> maksimal 500 karakter, lalu ketuk <strong>Simpan catatan haid</strong>. Catatan yang tersimpan memberikan tambahan poin (formulir mencatat <code>+10 poin</code>).</p>
+            </div>
+          </li>
+        </ol>
+
+        <h3 id="bab-5-3">5.3 Tab Prediksi, Tab Riwayat, Tab Kalkulator, dan Panduan</h3>
+        <ul>
+          <li><strong>Tab Prediksi:</strong> Menampilkan <strong>Kalender perkiraan</strong> bulanan (penanda warna untuk Haid, Masa subur, dan Ovulasi), estimasi haid berikutnya, estimasi ovulasi, jendela masa subur, fase siklus saat ini, daftar proyeksi siklus mendatang, dan rincian <strong>Detail perhitungan</strong> (termasuk variasi Ogino-Knaus dan referensi ilmiah). Estimasi ini bukan kepastian ovulasi atau dasar tunggal untuk mencegah kehamilan.</li>
+          <li><strong>Tab Riwayat:</strong> Menampilkan hingga <strong>20 catatan haid terakhir</strong> lengkap dengan rincian siklus, aliran, skor NRS, WaLIDD, PBAC, gejala, dan catatan.</li>
+          <li><strong>Tab Kalkulator:</strong> Menyediakan 3 alat hitung mandiri via pilihan chip: <strong>Siklus</strong> (mendukung riwayat panjang siklus dipisah koma seperti <code>27, 29, 28</code>), <strong>PBAC</strong>, dan <strong>WaLIDD</strong>.</li>
+          <li><strong>Panduan Warna Darah &amp; Panduan Kebersihan:</strong> Tersedia di bagian bawah tab Catatan dan Kalkulator untuk membaca arti warna darah haid beserta statusnya serta langkah kebersihan reproduksi harian.</li>
+        </ul>
+      </article>
+
+      <!-- BAB 6 -->
+      <article class="chapter" id="bab-6" data-roles="student">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 6</span>
+            <span class="role-tag">Panduan Mahasiswa</span>
+          </div>
+          <h2 class="chapter-title">Pemantauan Mandiri: Kalkulator Indeks Massa Tubuh (IMT)</h2>
+        </header>
+
+        <p>
+          Halaman <strong>Kalkulator Indeks Massa Tubuh</strong> dibuka melalui menu <strong>Kalkulator IMT</strong> di Beranda untuk mengukur dan mencatat status gizi mahasiswa.
+        </p>
+
+        <ol>
+          <li>Masukkan <strong>Berat Badan (kg)</strong> (contoh: <code>54.0</code>) dan <strong>Tinggi Badan (cm)</strong> (contoh: <code>162.0</code>).</li>
+          <li>Ketuk tombol <strong>Hitung &amp; Simpan Status Gizi (IMT)</strong>.</li>
+          <li>Lihat kartu <strong>Hasil Analisis Status Gizi</strong> yang menampilkan angka IMT (<code>kg/m²</code>), lencana kategori status gizi (Kurang, Normal, Lebih/Overweight, atau Obesitas), serta kotak <strong>Rekomendasi Medis Terkait Gizi &amp; Reproduksi</strong>.</li>
+          <li>Di bagian bawah halaman, pantau daftar <strong>Riwayat Pengukuran IMT</strong> beserta tanggal, berat badan, tinggi badan, dan ringkasan saran. Gunakan tombol segarkan di kanan atas AppBar jika perlu memuat ulang riwayat.</li>
+        </ol>
+      </article>
+
+      <!-- BAB 7 -->
+      <article class="chapter" id="bab-7" data-roles="student admin">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 7</span>
+            <span class="role-tag">Mahasiswa &amp; Admin</span>
+          </div>
+          <h2 class="chapter-title">Profil Pengguna, Pengaturan Tampilan, dan Keluar Akun</h2>
+        </header>
+
+        <p>Tab <strong>Profil</strong> (berjudul <strong>Profil Saya</strong>) menghimpun ringkasan akun dan preferensi perangkat:</p>
+        <ul>
+          <li><strong>Kartu Profil:</strong> Menampilkan avatar foto atau inisial nama (ketuk avatar untuk melihat pratinjau penuh di dialog <strong>Avatar profil</strong>), nama lengkap, email, lencana <strong>Peran: Admin</strong> (khusus admin), serta angka <strong>Poin belajar</strong> dan <strong>Hari aktif</strong>.</li>
+          <li><strong>Menu Admin (khusus Admin):</strong> Pintasan cepat menuju <strong>Kelola Pre-Test</strong> dan <strong>Kelola Post-Test</strong>.</li>
+          <li><strong>Informasi Akademik:</strong> Menampilkan <strong>Nomor induk mahasiswa (NIM)</strong>, <strong>Program studi</strong>, <strong>Fakultas</strong>, dan <strong>Jenis kelamin</strong> (tertulis <code>Belum tersedia</code> jika belum diisi).</li>
+          <li><strong>Pengaturan Tampilan:</strong> Sakelar <strong>Mode gelap</strong> mengubah seluruh aplikasi antara tema terang dan gelap serta menyimpannya secara lokal.</li>
+          <li><strong>Dokumen Legal &amp; Keluar Akun:</strong> Tautan <strong>Syarat &amp; Ketentuan</strong>, <strong>Kebijakan Privasi</strong>, dan tombol <strong>Keluar dari akun</strong> dengan dialog konfirmasi. Keluar akun akan mengakhiri sesi di server serta Google (jika login via Google) tanpa menghapus status onboarding maupun persetujuan hukum akun.</li>
+        </ul>
+      </article>
+
+      <!-- BAB 8 -->
+      <article class="chapter" id="bab-8" data-roles="admin">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 8</span>
+            <span class="role-tag role-tag-admin">Khusus Admin</span>
+          </div>
+          <h2 class="chapter-title">Panduan Khusus Admin: Kelola Pre-Test dan Post-Test</h2>
+        </header>
+
+        <p>
+          Akun dengan peran <code>admin</code>, <code>super_admin</code>, atau <code>superadmin</code> memiliki dua halaman pengelolaan bank soal evaluasi yang dapat dibuka lewat bilah navigasi Admin atau lewat <strong>Menu Admin</strong> di tab Profil.
+        </p>
+
+        <h3 id="bab-8-1">8.1 Mengelola Soal Pre-Test (Per Modul)</h3>
+        <p>
+          Halaman <strong>Kelola Pre-Test</strong> mengatur soal evaluasi awal yang wajib dikerjakan mahasiswa sebelum mengakses submateri pada modul tertentu.
+        </p>
+        <ul>
+          <li><strong>Memilih Modul:</strong> Pada layar lebar (<code>&gt;= 760 px</code>), daftar modul tampil pada panel kiri (<strong>Pilih Modul</strong>) dan soal tampil di panel kanan. Pada layar ponsel, pilih modul melalui deretan tombol chip di bagian atas.</li>
+          <li><strong>Meninjau &amp; Menyegarkan Soal:</strong> Setiap kartu soal menampilkan nomor urut, label kunci jawaban (<code>Kunci: X</code>), teks pertanyaan, dan seluruh pilihan dengan penanda hijau pada opsi kunci. Tarik layar ke bawah untuk memuat ulang daftar soal.</li>
+          <li><strong>Menambah, Mengedit, dan Menghapus:</strong> Ketuk <strong>Tambah Soal Pre-Test</strong> untuk membuat soal baru, <strong>Edit</strong> untuk menyunting soal, atau <strong>Hapus</strong> (dengan dialog konfirmasi <strong>Hapus soal Pre-Test?</strong>) untuk menghapus soal dari modul.</li>
+        </ul>
+
+        <h3 id="bab-8-2">8.2 Mengelola Soal Post-Test (Evaluasi Akhir)</h3>
+        <p>
+          Halaman <strong>Kelola Post-Test</strong> mengatur bank soal <strong>Post-Test Akhir (Seluruh Modul)</strong> yang terbuka otomatis kepada mahasiswa setelah seluruh modul selesai dan masa tunggu berakhir (bawaan <code>3 hari</code>, mengikuti konfigurasi server). Admin dapat menambah soal lewat <strong>Tambah Soal Post-Test</strong>, menyunting dengan <strong>Edit</strong>, atau menghapus dengan <strong>Hapus</strong> (konfirmasi <strong>Hapus soal Post-Test?</strong>).
+        </p>
+
+        <h3 id="bab-8-3">8.3 Mengisi Formulir Tambah / Edit Soal</h3>
+        <ol class="step-list">
+          <li class="step-item">
+            <span class="step-num">1</span>
+            <div class="step-body">
+              <strong>Pilih Modul (khusus Pre-Test)</strong>
+              <p>Tentukan modul tujuan pada dropdown <strong>Modul Pre-Test</strong>. Untuk soal Post-Test Akhir, dropdown ini tidak ditampilkan karena berlaku lintas seluruh modul.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">2</span>
+            <div class="step-body">
+              <strong>Tulis Pertanyaan</strong>
+              <p>Isi kolom <strong>Pertanyaan</strong> dengan kalimat yang jelas dan mudah dipahami mahasiswa.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">3</span>
+            <div class="step-body">
+              <strong>Atur Pilihan Jawaban (A sampai E) dan Kunci Jawaban</strong>
+              <p>Secara bawaan tersedia 4 pilihan (<code>A–D</code>). Gunakan <strong>Tambah Opsi</strong> untuk menambah hingga maksimal 5 pilihan (<code>A–E</code>), atau ikon silang untuk menghapus opsi hingga minimal 2 pilihan. Pilih kunci jawaban benar dengan mengetuk tombol radio di sebelah kiri opsi, lalu periksa ringkasan <strong>Kunci jawaban terpilih: X</strong>.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num">4</span>
+            <div class="step-body">
+              <strong>Simpan Soal</strong>
+              <p>Ketuk <strong>Simpan Soal</strong> untuk mengirim perubahan ke server, atau <strong>Batal</strong> untuk keluar tanpa menyimpan. Selama penyimpanan berjalan, tombol dikunci agar tidak terjadi pengiriman ganda.</p>
+            </div>
+          </li>
+        </ol>
+      </article>
+
+      <!-- BAB 9 -->
+      <article class="chapter" id="bab-9" data-roles="student admin">
+        <header class="chapter-header">
+          <div class="chapter-meta">
+            <span class="chapter-index">Bab 9</span>
+            <span class="role-tag">Referensi</span>
+          </div>
+          <h2 class="chapter-title">Penanganan Kendala Umum, Aksesibilitas, dan Catatan Fitur</h2>
+        </header>
+
+        <h3 id="bab-9-1">9.1 Pemecahan Masalah Umum</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kendala yang Dialami</th>
+                <th>Penyebab di Aplikasi</th>
+                <th>Solusi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Aplikasi keluar otomatis ke halaman <strong>Masuk</strong></td>
+                <td>Sesi token berakhir atau tidak sah (HTTP <code>401</code>), sehingga token lokal dihapus</td>
+                <td>Masuk kembali dengan Email &amp; Kata Sandi atau tombol Google</td>
+              </tr>
+              <tr>
+                <td>Pesan gagal terhubung atau waktu tunggu habis (25 detik)</td>
+                <td>Koneksi internet tidak stabil atau server belum merespons</td>
+                <td>Periksa koneksi jaringan, lalu ketuk <strong>Coba Lagi</strong> atau tarik layar ke bawah</td>
+              </tr>
+              <tr>
+                <td>Submateri belum muncul di Detail Modul</td>
+                <td>Pre-Test modul belum dikerjakan</td>
+                <td>Ketuk <strong>Mulai Pre-Test Modul X</strong> dan kirim semua jawaban</td>
+              </tr>
+              <tr>
+                <td>Peringatan <strong>Materi Masih Terkunci</strong> saat memilih topik</td>
+                <td>Submateri sebelumnya belum diselesaikan</td>
+                <td>Buka submateri yang tersedia sampai halaman terakhir lalu ketuk <strong>Selesai Membaca</strong></td>
+              </tr>
+              <tr>
+                <td>Kartu <strong>Post-Test Akhir</strong> masih terkunci atau menunggu</td>
+                <td>Belum semua modul tuntas atau masa tunggu 3 hari masih berjalan</td>
+                <td>Tuntaskan seluruh modul dan tunggu hingga hitung mundur selesai</td>
+              </tr>
+              <tr>
+                <td>Tab Catatan/Prediksi/Riwayat haid tidak tersedia</td>
+                <td>Akun masuk berjenis kelamin Laki-laki (<code>L</code>)</td>
+                <td>Gunakan tab <strong>Kalkulator</strong> untuk simulasi mandiri</td>
+              </tr>
+              <tr>
+                <td>Gagal simpan Catat Haid karena validasi nyeri</td>
+                <td>Skor NRS bernilai <code>0</code>, tetapi W, L, atau D terisi &gt; 0</td>
+                <td>Sesuaikan slider NRS ke skor nyeri sebenarnya, atau kosongkan W/L dan isi D dengan <code>0</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="bab-9-2">9.2 Dukungan Aksesibilitas</h3>
+        <p>
+          Antarmuka SIKERA mendukung skala teks sistem hingga <code>2.0x</code> tanpa pemotongan konten, mode terang dan gelap, preferensi pengurangan gerak (<em>reduced motion</em>) yang menghentikan auto-slide carousel dan animasi pembuka, serta navigasi keyboard pada pengerjaan soal dan pembaca flipbook.
+        </p>
+
+        <h3 id="bab-9-3">9.3 Catatan Transparansi Cakupan Fitur pada Versi 1.0.2+4</h3>
+        <div class="callout callout-success" role="note">
+          <svg class="callout-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 12l2 2 4-4"></path>
+            <circle cx="12" cy="12" r="10"></circle>
+          </svg>
+          <div>
+            <span class="callout-label">Kesesuaian Dokumentasi dengan Kode Sumber</span>
+            <p>
+              Manual book ini mendokumentasikan fitur yang benar-benar aktif di navigasi aplikasi versi <code>1.0.2+4</code>. Modul tambahan yang sudah ada di basis kode namun belum ditampilkan di menu utama (yaitu <em>Self-Care Summary Tab</em>, <em>Poster Visual Edukasi</em>, <em>Studi Kasus &amp; Analisis</em>, dan <em>Forum Tanya Anonim</em>) serta halaman <em>Trivia</em> dan <em>Myth-Fact</em> yang belum memiliki rute aktif tidak dicantumkan sebagai menu aktif agar pengguna tidak kebingungan. Fitur <em>Secret Diary</em> dengan PIN/biometrik juga belum tersedia pada versi ini.
+            </p>
+          </div>
+        </div>
+      </article>
+
+      <footer class="manual-footer">
+        <div>
+          <strong>Manual Book Aplikasi SIKERA</strong> (Versi Aplikasi 1.0.2+4)<br>
+          <span>Tim Pengembang SIKERA, D3 Kebidanan &amp; S1 Sistem Informasi Universitas Bengkulu.</span>
+        </div>
+        <a href="#top-cover" class="btn btn-back-top">Kembali ke Atas</a>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var root = document.documentElement;
+      var themeBtn = document.getElementById('theme-toggle');
+      var themeBtnText = document.getElementById('theme-toggle-text');
+      var printBtn = document.getElementById('print-btn');
+
+      var tocToggle = document.getElementById('toc-toggle');
+      var tocClose = document.getElementById('toc-close');
+      var tocDrawer = document.getElementById('toc-drawer');
+      var tocBackdrop = document.getElementById('toc-backdrop');
+      var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc-link'));
+
+      var searchInput = document.getElementById('manual-search');
+      var clearSearchBtn = document.getElementById('clear-search');
+      var roleButtons = Array.prototype.slice.call(document.querySelectorAll('.role-btn'));
+      var filterStatus = document.getElementById('filter-status');
+      var emptyState = document.getElementById('empty-state');
+      var emptyMessage = document.getElementById('empty-state-message');
+      var resetFiltersBtn = document.getElementById('reset-filters-btn');
+      var chapters = Array.prototype.slice.call(document.querySelectorAll('.chapter'));
+
+      var activeRole = 'all';
+
+      /* 1. Theme Toggle (Light / Dark) */
+      function applyTheme(theme) {
+        var next = theme === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', next);
+        if (themeBtn) {
+          themeBtn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+        }
+        if (themeBtnText) {
+          themeBtnText.textContent = next === 'dark' ? 'Mode Terang' : 'Mode Gelap';
+        }
+      }
+
+      try {
+        var savedTheme = localStorage.getItem('sikera_manual_theme');
+        if (savedTheme === 'dark' || savedTheme === 'light') {
+          applyTheme(savedTheme);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          applyTheme('dark');
+        }
+      } catch (e) {
+        applyTheme('light');
+      }
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+          var next = current === 'dark' ? 'light' : 'dark';
+          applyTheme(next);
+          try {
+            localStorage.setItem('sikera_manual_theme', next);
+          } catch (e) {}
+        });
+      }
+
+      /* 2. Print / Save PDF */
+      if (printBtn) {
+        printBtn.addEventListener('click', function () {
+          window.print();
+        });
+      }
+
+      /* 3. Mobile TOC Drawer */
+      function setDrawerOpen(open) {
+        if (!tocDrawer || !tocBackdrop || !tocToggle) return;
+        tocDrawer.classList.toggle('is-open', open);
+        tocBackdrop.classList.toggle('is-open', open);
+        tocToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        tocBackdrop.setAttribute('aria-hidden', open ? 'false' : 'true');
+        if (open && tocClose) {
+          tocClose.focus();
+        }
+      }
+
+      if (tocToggle) {
+        tocToggle.addEventListener('click', function () {
+          var isOpen = tocDrawer.classList.contains('is-open');
+          setDrawerOpen(!isOpen);
+        });
+      }
+
+      if (tocClose) {
+        tocClose.addEventListener('click', function () {
+          setDrawerOpen(false);
+          if (tocToggle) tocToggle.focus();
+        });
+      }
+
+      if (tocBackdrop) {
+        tocBackdrop.addEventListener('click', function () {
+          setDrawerOpen(false);
+          if (tocToggle) tocToggle.focus();
+        });
+      }
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && tocDrawer && tocDrawer.classList.contains('is-open')) {
+          setDrawerOpen(false);
+          if (tocToggle) tocToggle.focus();
+        }
+      });
+
+      tocLinks.forEach(function (link) {
+        link.addEventListener('click', function () {
+          var id = link.getAttribute('data-chapter-link');
+          setActiveTocLink(id);
+          if (window.innerWidth < 1080) {
+            setDrawerOpen(false);
+          }
+        });
+      });
+
+      /* 4. Filter by Role & Search Query */
+      function applyFilters() {
+        var rawQuery = searchInput ? searchInput.value.trim() : '';
+        var query = rawQuery.toLowerCase();
+        var visibleCount = 0;
+
+        if (clearSearchBtn) {
+          clearSearchBtn.hidden = rawQuery.length === 0;
+        }
+
+        chapters.forEach(function (chapter) {
+          var roles = (chapter.getAttribute('data-roles') || '').split(/\s+/);
+          var matchesRole = activeRole === 'all' || roles.indexOf(activeRole) !== -1;
+          var text = (chapter.textContent || '').toLowerCase();
+          var matchesSearch = query === '' || text.indexOf(query) !== -1;
+          var visible = matchesRole && matchesSearch;
+
+          chapter.classList.toggle('is-hidden-by-filter', !visible);
+          if (visible) visibleCount += 1;
+
+          var id = chapter.getAttribute('id');
+          tocLinks.forEach(function (link) {
+            if (link.getAttribute('data-chapter-link') === id) {
+              link.classList.toggle('is-hidden-by-filter', !visible);
+            }
+          });
+        });
+
+        if (filterStatus) {
+          var roleText = activeRole === 'student'
+            ? ' (filter Mahasiswa)'
+            : activeRole === 'admin'
+            ? ' (filter Admin)'
+            : '';
+          filterStatus.textContent = 'Menampilkan ' + visibleCount + ' dari ' + chapters.length + ' bab panduan' + roleText + '.';
+        }
+
+        if (emptyState && emptyMessage) {
+          if (visibleCount === 0) {
+            emptyState.classList.add('is-visible');
+            emptyMessage.textContent = rawQuery
+              ? 'Tidak ada bab yang cocok dengan kata kunci "' + rawQuery + '".'
+              : 'Tidak ada bab yang cocok dengan filter saat ini.';
+          } else {
+            emptyState.classList.remove('is-visible');
+          }
+        }
+      }
+
+      if (searchInput) {
+        searchInput.addEventListener('input', applyFilters);
+      }
+
+      if (clearSearchBtn) {
+        clearSearchBtn.addEventListener('click', function () {
+          if (searchInput) {
+            searchInput.value = '';
+            searchInput.focus();
+          }
+          applyFilters();
+        });
+      }
+
+      roleButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeRole = btn.getAttribute('data-role-filter') || 'all';
+          roleButtons.forEach(function (item) {
+            item.setAttribute('aria-pressed', item === btn ? 'true' : 'false');
+          });
+          applyFilters();
+        });
+      });
+
+      if (resetFiltersBtn) {
+        resetFiltersBtn.addEventListener('click', function () {
+          activeRole = 'all';
+          roleButtons.forEach(function (item) {
+            item.setAttribute('aria-pressed', item.getAttribute('data-role-filter') === 'all' ? 'true' : 'false');
+          });
+          if (searchInput) searchInput.value = '';
+          applyFilters();
+        });
+      }
+
+      /* 5. Active TOC marker on scroll */
+      function setActiveTocLink(chapterId) {
+        if (!chapterId) return;
+        tocLinks.forEach(function (link) {
+          link.classList.toggle('is-active', link.getAttribute('data-chapter-link') === chapterId);
+        });
+      }
+
+      if ('IntersectionObserver' in window) {
+        var observer = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                setActiveTocLink(entry.target.getAttribute('id'));
+              }
+            });
+          },
+          { rootMargin: '-18% 0px -70% 0px', threshold: 0 }
+        );
+        chapters.forEach(function (chapter) {
+          observer.observe(chapter);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

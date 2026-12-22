@@ -3,20 +3,43 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import '../../core/services/storage_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_view.dart';
 import '../../data/models/dashboard_model.dart';
 import '../../routes/app_pages.dart';
+import '../education/education_controller.dart';
 import '../education/widgets/module_banner.dart';
 import '../main_nav/main_nav_controller.dart';
 import 'home_controller.dart';
+import 'widgets/posttest_countdown_popup.dart';
+import 'widgets/rating_popup.dart';
 
 class HomeTab extends GetView<HomeController> {
-  const HomeTab({super.key, this.enableAutoSlide});
+  const HomeTab({
+    super.key,
+    this.enableAutoSlide,
+    this.enablePosttestPopup = true,
+    this.enableRatingPopup = true,
+    this.posttestPopupDelay,
+    this.enablePopupTicker,
+  });
 
   /// Opsional untuk mengaktifkan/menonaktifkan geser otomatis pada pengujian.
   /// Secara bawaan aktif di aplikasi nyata dan menghormati pengaturan aksesibilitas.
   final bool? enableAutoSlide;
+
+  /// Mengontrol kemunculan otomatis pop-up hitung mundur Post-Test di Beranda.
+  final bool enablePosttestPopup;
+
+  /// Mengontrol kemunculan otomatis pop-up rating setiap 3 hari sekali.
+  final bool enableRatingPopup;
+
+  /// Opsional untuk mengatur jeda kemunculan pop-up pada pengujian.
+  final Duration? posttestPopupDelay;
+
+  /// Opsional untuk mengontrol detak hitung mundur pop-up pada pengujian.
+  final bool? enablePopupTicker;
 
   void _openTab(int index, String fallback) {
     if (Get.isRegistered<MainNavController>()) {
@@ -41,6 +64,17 @@ class HomeTab extends GetView<HomeController> {
     )?.then((_) => controller.fetchDashboard(forceRefresh: true));
   }
 
+  void _openGlobalPosttest() {
+    final edu = Get.isRegistered<EducationController>()
+        ? Get.find<EducationController>()
+        : Get.put(EducationController());
+    edu.fetchGlobalPosttest();
+    Get.toNamed(
+      Routes.EDUCATION_POSTTEST,
+      arguments: const {'global': true},
+    )?.then((_) => controller.fetchDashboard(forceRefresh: true));
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -57,7 +91,15 @@ class HomeTab extends GetView<HomeController> {
     final profileBorder = isDark ? AppTheme.borderDark : AppTheme.borderLight;
     final profileIconColor = isDark ? AppTheme.primary200 : AppTheme.primary700;
 
-    return Scaffold(
+    return _HomePopupHost(
+      controller: controller,
+      enablePosttestPopup: enablePosttestPopup,
+      enableRatingPopup: enableRatingPopup,
+      delayOverride: posttestPopupDelay,
+      enableTicker: enablePopupTicker,
+      onReviewModules: () => _openTab(1, Routes.EDUCATION_MODULE_LIST),
+      onStartPosttest: _openGlobalPosttest,
+      child: Scaffold(
       body: SafeArea(
         bottom: false,
         child: Obx(() {
@@ -210,6 +252,7 @@ class HomeTab extends GetView<HomeController> {
             ),
           );
         }),
+      ),
       ),
     );
   }
@@ -922,3 +965,248 @@ Color _secondary(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
     ? AppTheme.textSecondaryDark
     : AppTheme.textSecondaryLight;
+
+enum _HomePopupKind { posttest, rating }
+
+class _HomePopupHost extends StatefulWidget {
+  const _HomePopupHost({
+    required this.controller,
+    required this.enablePosttestPopup,
+    required this.enableRatingPopup,
+    required this.onReviewModules,
+    required this.onStartPosttest,
+    required this.child,
+    this.delayOverride,
+    this.enableTicker,
+  });
+
+  final HomeController controller;
+  final bool enablePosttestPopup;
+  final bool enableRatingPopup;
+  final Duration? delayOverride;
+  final bool? enableTicker;
+  final VoidCallback onReviewModules;
+  final VoidCallback onStartPosttest;
+  final Widget child;
+
+  @override
+  State<_HomePopupHost> createState() => _HomePopupHostState();
+}
+
+class _HomePopupHostState extends State<_HomePopupHost> {
+  final List<Worker> _workers = [];
+  Timer? _scheduleTimer;
+  bool _isPopupOpen = false;
+  bool _isChecking = false;
+  bool _didShowPopupThisVisit = false;
+
+  bool get _isTestBinding => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('TestWidgetsFlutterBinding');
+
+  @override
+  void initState() {
+    super.initState();
+    _workers.addAll([
+      ever<DashboardDataModel?>(
+        widget.controller.dashboardData,
+        (_) => _onStateChanged(),
+      ),
+      ever<bool>(widget.controller.isLoading, (_) => _onStateChanged()),
+      ever<String>(widget.controller.errorMessage, (_) => _onStateChanged()),
+      ever(widget.controller.currentUser, (_) => _onStateChanged()),
+    ]);
+    if (Get.isRegistered<MainNavController>()) {
+      _workers.add(
+        ever<int>(
+          Get.find<MainNavController>().currentIndex,
+          (index) {
+            if (index != 0) {
+              _cancelScheduled();
+            } else {
+              _onStateChanged();
+            }
+          },
+        ),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scheduleCheck();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomePopupHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enablePosttestPopup != widget.enablePosttestPopup ||
+        oldWidget.enableRatingPopup != widget.enableRatingPopup) {
+      if (!widget.enablePosttestPopup && !widget.enableRatingPopup) {
+        _cancelScheduled();
+      } else {
+        _scheduleCheck();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelScheduled();
+    for (final worker in _workers) {
+      worker.dispose();
+    }
+    _workers.clear();
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    widget.controller.syncPopupPosttestStatus();
+    if (!mounted) return;
+    _scheduleCheck();
+  }
+
+  void _cancelScheduled() {
+    _scheduleTimer?.cancel();
+    _scheduleTimer = null;
+  }
+
+  _HomePopupKind? _resolveEligiblePopup() {
+    if (!mounted ||
+        _isPopupOpen ||
+        _isChecking ||
+        _didShowPopupThisVisit) {
+      return null;
+    }
+    if (widget.controller.isLoading.value ||
+        widget.controller.errorMessage.value.isNotEmpty) {
+      return null;
+    }
+    final isAdmin = widget.controller.currentUser.value?.isAdmin ?? false;
+    if (isAdmin) return null;
+    if (Get.isRegistered<MainNavController>()) {
+      final nav = Get.find<MainNavController>();
+      if (nav.isAdmin.value || nav.currentIndex.value != 0) {
+        return null;
+      }
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return null;
+    }
+
+    final now = widget.controller.nowProvider();
+    if (widget.enablePosttestPopup) {
+      final status = widget.controller.activePosttestStatus;
+      if (PosttestPopupScheduler.isStatusEligible(status, now) &&
+          PosttestPopupScheduler.canShowNow(now)) {
+        return _HomePopupKind.posttest;
+      }
+    }
+    if (widget.enableRatingPopup &&
+        RatingPopupScheduler.isEligible(
+          hasToken: StorageService.hasToken,
+          isAdmin: isAdmin,
+        ) &&
+        RatingPopupScheduler.canShowNow(now)) {
+      return _HomePopupKind.rating;
+    }
+    return null;
+  }
+
+  void _scheduleCheck() {
+    if (_resolveEligiblePopup() == null) {
+      _cancelScheduled();
+      return;
+    }
+    if (_scheduleTimer != null) return;
+
+    final delay =
+        widget.delayOverride ??
+        (_isTestBinding
+            ? Duration.zero
+            : PosttestPopupScheduler.nextTriggerDelay(
+                random: widget.controller.popupRandom,
+              ));
+
+    if (delay <= Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_maybeShowPopup());
+      });
+      return;
+    }
+
+    _scheduleTimer = Timer(delay, () {
+      _scheduleTimer = null;
+      if (mounted) unawaited(_maybeShowPopup());
+    });
+  }
+
+  Future<void> _maybeShowPopup() async {
+    final kind = _resolveEligiblePopup();
+    if (kind == null) return;
+
+    _isChecking = true;
+    try {
+      final now = widget.controller.nowProvider();
+      if (kind == _HomePopupKind.posttest) {
+        final status = widget.controller.activePosttestStatus;
+        if (status == null) return;
+        widget.controller.syncPopupPosttestStatus();
+        await PosttestPopupScheduler.recordShown(
+          now,
+          random: widget.controller.popupRandom,
+        );
+        if (!mounted || !_mountedAndOnHome()) return;
+
+        _didShowPopupThisVisit = true;
+        _isPopupOpen = true;
+        await showPosttestCountdownPopup(
+          context,
+          initialStatus: status,
+          statusListenable: widget.controller.posttestPopupStatus,
+          onReviewModules: widget.onReviewModules,
+          onStartPosttest: widget.onStartPosttest,
+          onRefreshStatus: widget.controller.refreshPosttestStatusQuietly,
+          nowProvider: widget.controller.nowProvider,
+          enableTicker: widget.enableTicker,
+        );
+        return;
+      }
+
+      await RatingPopupScheduler.recordShown(now);
+      if (!mounted || !_mountedAndOnHome()) return;
+
+      _didShowPopupThisVisit = true;
+      _isPopupOpen = true;
+      final submittedRating = await showRatingPopup(
+        context,
+        onSubmitRating: widget.controller.submitRating,
+      );
+      if (!mounted || submittedRating == null) return;
+      Get.snackbar(
+        'Terima kasih!',
+        'Penilaian $submittedRating/5 kamu berhasil dikirim.',
+        backgroundColor: AppTheme.success,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(16),
+        borderRadius: AppTheme.radiusMd,
+      );
+    } finally {
+      _isChecking = false;
+      _isPopupOpen = false;
+    }
+  }
+
+  bool _mountedAndOnHome() {
+    if (!mounted) return false;
+    if (Get.isRegistered<MainNavController>()) {
+      final nav = Get.find<MainNavController>();
+      if (nav.isAdmin.value || nav.currentIndex.value != 0) return false;
+    }
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

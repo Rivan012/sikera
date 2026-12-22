@@ -64,7 +64,11 @@ class DashboardDataModel {
     this.posttestStatus,
   });
 
-  factory DashboardDataModel.fromJson(Map<String, dynamic> json) {
+  factory DashboardDataModel.fromJson(
+    Map<String, dynamic> json, {
+    DateTime? serverTime,
+    DateTime? syncedAt,
+  }) {
     UserModel? parsedUser;
     if (json['user'] is Map<String, dynamic>) {
       parsedUser = UserModel.fromJson(json['user']);
@@ -78,9 +82,14 @@ class DashboardDataModel {
     }
 
     GlobalPosttestStatus? parsedPosttest;
-    final rawPosttest = json['posttest'] ?? json['posttest_status'];
+    final rawPosttest =
+        json['posttest_gate'] ?? json['posttest'] ?? json['posttest_status'];
     if (rawPosttest is Map<String, dynamic>) {
-      parsedPosttest = GlobalPosttestStatus.fromJson(rawPosttest);
+      parsedPosttest = GlobalPosttestStatus.fromJson(
+        rawPosttest,
+        serverTime: serverTime,
+        syncedAt: syncedAt,
+      );
     }
 
     return DashboardDataModel(

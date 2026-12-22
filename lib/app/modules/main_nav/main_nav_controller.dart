@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:get/get.dart';
 
+import '../../core/services/local_notification_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../data/models/user_model.dart';
 import '../admin/admin_assessment_controller.dart';
@@ -20,6 +21,15 @@ class MainNavController extends GetxController {
   void onInit() {
     super.onInit();
     syncRoleFromStorage();
+  }
+
+  @override
+  void onReady() {
+    super.onReady();
+    if (!isAdmin.value &&
+        LocalNotificationService.instance.consumePendingPosttestNavigation()) {
+      LocalNotificationService.instance.openPosttestDestination();
+    }
   }
 
   void syncRoleFromStorage() {

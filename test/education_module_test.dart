@@ -126,6 +126,54 @@ void main() {
       expect(model.title, 'Anatomi & Fisiologi Reproduksi');
       expect(model.bannerImage, '/images/banners/banner-module-1.svg');
     });
+
+    test('Parses material_description and latest topic payload fields', () {
+      final topicWithDesc = TopicModel.fromJson({
+        'id': 24,
+        'topic_code': '1.2',
+        'title': 'Test',
+        'format': 'html',
+        'has_video': true,
+        'youtube_video_id': 'aoQvIGQu6u4',
+        'youtube_embed_url': 'https://www.youtube.com/embed/aoQvIGQu6u4',
+        'material_description': 'Halo Semuanya\r\nMateri pengantar',
+        'has_pdf': false,
+        'pdf_url': null,
+        'content_html': null,
+        'is_completed': false,
+        'is_locked': false,
+      });
+
+      expect(topicWithDesc.id, 24);
+      expect(topicWithDesc.topicCode, '1.2');
+      expect(topicWithDesc.title, 'Test');
+      expect(topicWithDesc.hasVideo, isTrue);
+      expect(topicWithDesc.hasVideoSource, isTrue);
+      expect(topicWithDesc.youtubeVideoId, 'aoQvIGQu6u4');
+      expect(topicWithDesc.materialDescription, 'Halo Semuanya\nMateri pengantar');
+      expect(topicWithDesc.hasMaterialDescription, isTrue);
+      expect(topicWithDesc.pdfUrl, isNull);
+
+      final topicEmptyDesc = TopicModel.fromJson({
+        'id': 22,
+        'topic_code': '2.2',
+        'title': 'Mengenal Masa Remaja',
+        'youtube_video_id': 'SjrcL-w9JCc',
+        'material_description': '   \r\n  ',
+        'content_html': null,
+      });
+      expect(topicEmptyDesc.materialDescription, isNull);
+      expect(topicEmptyDesc.hasMaterialDescription, isFalse);
+
+      final topicHtmlDesc = TopicModel.fromJson({
+        'id': 25,
+        'topic_code': '2.3',
+        'title': 'Materi HTML Deskripsi',
+        'youtube_video_id': 'SjrcL-w9JCc',
+        'material_description': '<p>Ringkasan &amp; catatan<br>penting</p>',
+      });
+      expect(topicHtmlDesc.materialDescription, 'Ringkasan & catatan\npenting');
+    });
   });
 
   group('ModuleBanner Widget Tests', () {

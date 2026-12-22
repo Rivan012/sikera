@@ -1,13 +1,14 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+
 import '../../core/services/storage_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../routes/app_pages.dart';
 
-/// Halaman pembuka SIKERA sebelum mengarahkan pengguna ke onboarding,
-/// halaman masuk, persetujuan dokumen, atau beranda aktif.
+/// Halaman pembuka SIKERA dengan logo dan indikator progres pemuatan.
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
 
@@ -17,9 +18,11 @@ class SplashPage extends StatefulWidget {
 
 class _SplashPageState extends State<SplashPage>
     with SingleTickerProviderStateMixin {
+  static const Duration _splashDuration = Duration(seconds: 3);
+
   late final AnimationController _controller;
-  late final Animation<double> _fadeIn;
-  late final Animation<double> _scaleIn;
+  late final Animation<double> _logoOpacity;
+  late final Animation<double> _barProgress;
   bool _motionConfigured = false;
 
   @override
@@ -27,19 +30,17 @@ class _SplashPageState extends State<SplashPage>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: _splashDuration,
     );
 
-    _fadeIn = CurvedAnimation(
+    _logoOpacity = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutCubic,
+      curve: const Interval(0.0, 0.14, curve: Curves.easeOutCubic),
     );
 
-    _scaleIn = Tween<double>(begin: 0.96, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutCubic,
-      ),
+    _barProgress = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeInOutCubic,
     );
 
     _navigateAfterDelay();
@@ -59,7 +60,7 @@ class _SplashPageState extends State<SplashPage>
   }
 
   Future<void> _navigateAfterDelay() async {
-    await Future.delayed(const Duration(seconds: 3));
+    await Future.delayed(_splashDuration);
     if (!mounted) return;
 
     final destination = StorageService.hasToken
@@ -82,20 +83,10 @@ class _SplashPageState extends State<SplashPage>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? AppTheme.backgroundDark : AppTheme.backgroundLight;
-    final textColor = isDark ? AppTheme.textPrimaryDark : AppTheme.primary900;
-    final secondaryColor = isDark
-        ? AppTheme.textSecondaryDark
-        : AppTheme.textSecondaryLight;
     final accentColor = isDark ? AppTheme.primary500 : AppTheme.primary700;
-    final haloSurface = isDark
+    final trackColor = isDark
         ? AppTheme.softAccentSurfaceDark
         : AppTheme.primary50;
-    final haloBorder = isDark
-        ? AppTheme.borderDark
-        : AppTheme.strongBorderLight;
-    final emblemSurface = isDark
-        ? AppTheme.pocketSurfaceLight
-        : AppTheme.surfaceLight;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -115,163 +106,96 @@ class _SplashPageState extends State<SplashPage>
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final compact = constraints.maxHeight < 620;
-                final emblemSize = math.min(
-                  compact ? 140.0 : 184.0,
-                  math.max(112.0, constraints.maxWidth * 0.48),
+                final compact = constraints.maxHeight < 480;
+                final visibleWidth = math.min(
+                  compact ? 176.0 : 244.0,
+                  math.max(132.0, constraints.maxWidth * 0.64),
                 );
-                return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: compact ? 16 : 28,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: math.max(
-                        0,
-                        constraints.maxHeight - (compact ? 32 : 56),
+                // Trim generous transparent padding around the 6250x6250 artwork.
+                const widthCrop = 0.66;
+                const heightCrop = 0.68;
+                final rawImageSize = visibleWidth / widthCrop;
+                final barWidth = math.min(220.0, visibleWidth * 0.92);
+
+                final logoImage = SizedBox(
+                  key: const ValueKey('splash-logo'),
+                  width: visibleWidth,
+                  height: visibleWidth * (heightCrop / widthCrop),
+                  child: ClipRect(
+                    child: OverflowBox(
+                      maxWidth: rawImageSize,
+                      maxHeight: rawImageSize,
+                      minWidth: rawImageSize,
+                      minHeight: rawImageSize,
+                      alignment: Alignment.center,
+                      child: Image.asset(
+                        'assets/logo/sikera_logo_putih.png',
+                        width: rawImageSize,
+                        height: rawImageSize,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
+                        gaplessPlayback: true,
+                        semanticLabel: 'Logo SIKERA',
                       ),
                     ),
-                    child: FadeTransition(
-                      opacity: _fadeIn,
-                      child: ScaleTransition(
-                        scale: _scaleIn,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Edukasi & Kesehatan Kampus',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: secondaryColor,
-                                    letterSpacing: 0.2,
+                  ),
+                );
+
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: compact ? 16 : 32,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FadeTransition(
+                          opacity: _logoOpacity,
+                          child: isDark
+                              ? Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 16 : 22,
+                                    vertical: compact ? 12 : 18,
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  width: 28,
-                                  height: 3,
                                   decoration: BoxDecoration(
-                                    color: accentColor,
+                                    color: AppTheme.textPrimaryDark,
                                     borderRadius: BorderRadius.circular(
-                                      AppTheme.radiusPill,
+                                      AppTheme.radius2Xl,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: compact ? 20 : 32,
-                              ),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 340,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: haloSurface,
-                                        borderRadius: BorderRadius.circular(30),
-                                        border: Border.all(
-                                          color: haloBorder,
-                                          width: 1,
-                                        ),
-                                      ),
-                                      child: Container(
-                                        width: emblemSize,
-                                        height: emblemSize,
-                                        padding: const EdgeInsets.all(16),
-                                        decoration: BoxDecoration(
-                                          color: emblemSurface,
-                                          borderRadius: BorderRadius.circular(
-                                            AppTheme.radius2Xl,
-                                          ),
-                                          boxShadow: isDark
-                                              ? null
-                                              : AppTheme.cardShadow,
-                                        ),
-                                        child: Image.asset(
-                                          'assets/logo/sikera_logo_putih.png',
-                                          fit: BoxFit.contain,
-                                          semanticLabel: 'Logo SIKERA',
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(height: compact ? 20 : 28),
-                                    Text(
-                                      'Sistem Informasi\nKesehatan Remaja',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                        color: textColor,
-                                        height: 1.28,
-                                        letterSpacing: -0.4,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      'Ruang belajar kesehatan reproduksi yang aman, terpercaya, dan ramah mahasiswa.',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: secondaryColor,
-                                        height: 1.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Semantics(
-                              liveRegion: true,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 136,
-                                    ),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(
-                                        AppTheme.radiusPill,
-                                      ),
-                                      child: LinearProgressIndicator(
-                                        value: 1.0,
-                                        minHeight: 4,
-                                        backgroundColor: haloSurface,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                              accentColor,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Menyiapkan ruang belajar...',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: secondaryColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                                  child: logoImage,
+                                )
+                              : logoImage,
                         ),
-                      ),
+                        SizedBox(height: compact ? 20 : 28),
+                        AnimatedBuilder(
+                          animation: _barProgress,
+                          builder: (context, _) {
+                            final progress = _barProgress.value.clamp(0.0, 1.0);
+                            return SizedBox(
+                              width: barWidth,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusPill,
+                                ),
+                                child: LinearProgressIndicator(
+                                  key: const ValueKey('splash-loading-bar'),
+                                  value: progress,
+                                  minHeight: 6,
+                                  backgroundColor: trackColor,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    accentColor,
+                                  ),
+                                  semanticsLabel: 'Memuat aplikasi',
+                                  semanticsValue:
+                                      '${(progress * 100).round()}%',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 );

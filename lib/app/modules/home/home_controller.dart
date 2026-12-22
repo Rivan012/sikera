@@ -1,15 +1,19 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/google_auth_service.dart';
+import '../../core/services/local_notification_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../data/models/dashboard_model.dart';
+import '../../data/models/module_model.dart';
 import '../../data/models/user_model.dart';
 import '../../routes/app_pages.dart';
 import '../education/education_controller.dart';
 import '../main_nav/main_nav_controller.dart';
+import 'widgets/rating_popup.dart';
 
 class HomeController extends GetxController {
   final isLoading = true.obs;
@@ -19,6 +23,33 @@ class HomeController extends GetxController {
 
   final searchController = TextEditingController();
   final searchQuery = ''.obs;
+  final posttestPopupStatus = ValueNotifier<GlobalPosttestStatus?>(null);
+
+  DateTime Function() nowProvider = DateTime.now;
+  math.Random? popupRandom;
+
+  GlobalPosttestStatus? get activePosttestStatus {
+    final fromDashboard = dashboardData.value?.posttestStatus;
+    if (fromDashboard != null) return fromDashboard;
+    if (Get.isRegistered<EducationController>()) {
+      return Get.find<EducationController>().posttestStatus.value;
+    }
+    return null;
+  }
+
+  void syncPopupPosttestStatus() {
+    posttestPopupStatus.value = activePosttestStatus;
+  }
+
+  Future<void> refreshPosttestStatusQuietly() async {
+    await fetchDashboard(forceRefresh: false);
+    if (Get.isRegistered<EducationController>()) {
+      await Get.find<EducationController>().fetchGlobalPosttestStatus(
+        forceRefresh: true,
+      );
+    }
+    syncPopupPosttestStatus();
+  }
 
   @override
   void onInit() {
@@ -30,6 +61,7 @@ class HomeController extends GetxController {
   @override
   void onClose() {
     searchController.dispose();
+    posttestPopupStatus.dispose();
     super.onClose();
   }
 
@@ -65,17 +97,33 @@ class HomeController extends GetxController {
 
     if (response.success && response.data != null) {
       if (response.data is Map<String, dynamic>) {
-        dashboardData.value = DashboardDataModel.fromJson(response.data);
+        final syncedAt = Get.isRegistered<EducationController>()
+            ? Get.find<EducationController>().nowProvider()
+            : nowProvider();
+        dashboardData.value = DashboardDataModel.fromJson(
+          response.data,
+          serverTime: response.serverTime,
+          syncedAt: syncedAt,
+        );
+        syncPopupPosttestStatus();
         if (dashboardData.value?.user != null) {
           currentUser.value = dashboardData.value!.user;
           if (Get.isRegistered<MainNavController>()) {
             Get.find<MainNavController>().syncUserRole(currentUser.value);
           }
         }
-        if (dashboardData.value?.posttestStatus != null &&
-            Get.isRegistered<EducationController>()) {
-          Get.find<EducationController>().posttestStatus.value =
-              dashboardData.value!.posttestStatus;
+        if (dashboardData.value?.posttestStatus != null) {
+          if (Get.isRegistered<EducationController>()) {
+            Get.find<EducationController>().applyDashboardPosttestStatus(
+              dashboardData.value!.posttestStatus!,
+              serverTime: response.serverTime,
+            );
+          } else {
+            await LocalNotificationService.instance.syncPosttestCountdown(
+              dashboardData.value!.posttestStatus!,
+              now: syncedAt,
+            );
+          }
         }
       }
     } else {
@@ -85,9 +133,26 @@ class HomeController extends GetxController {
     }
   }
 
+  Future<RatingSubmitResult> submitRating(int rating) async {
+    final response = await ApiService.post(
+      ApiConstants.rating,
+      body: {'rating': rating},
+    );
+    if (response.success) {
+      return const RatingSubmitResult(success: true);
+    }
+    return RatingSubmitResult(
+      success: false,
+      message: response.message?.trim().isNotEmpty == true
+          ? response.message!.trim()
+          : 'Penilaian belum dapat dikirim. Coba lagi nanti.',
+    );
+  }
+
   Future<void> logout() async {
     await ApiService.post(ApiConstants.logout);
     await GoogleAuthService.signOut();
+    await LocalNotificationService.instance.cancelPosttestNotifications();
     await StorageService.clearAuth();
     Get.offAllNamed(Routes.LOGIN);
   }

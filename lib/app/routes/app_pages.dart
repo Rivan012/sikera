@@ -6,6 +6,8 @@ import '../modules/admin/admin_binding.dart';
 import '../modules/admin/admin_posttest_page.dart';
 import '../modules/admin/admin_pretest_page.dart';
 import '../modules/admin/admin_question_form_page.dart';
+import '../modules/admin/admin_topic_quiz_form_page.dart';
+import '../modules/admin/admin_topic_quiz_page.dart';
 import '../modules/auth/login/login_binding.dart';
 import '../modules/auth/login/login_page.dart';
 import '../modules/auth/register/register_binding.dart';
@@ -29,6 +31,8 @@ import '../modules/main_nav/main_nav_page.dart';
 import '../modules/posters/poster_detail_page.dart';
 import '../modules/posters/poster_list_page.dart';
 import '../modules/posters/posters_binding.dart';
+import '../modules/profile/edit_profile_page.dart';
+import '../modules/profile/profile_binding.dart';
 import '../modules/splash/splash_page.dart';
 import '../modules/onboarding/onboarding_controller.dart';
 import '../modules/onboarding/onboarding_page.dart';
@@ -176,6 +180,11 @@ class AppPages {
       binding: ForumBinding(),
     ),
     GetPage(
+      name: _Paths.PROFILE_EDIT,
+      page: () => const EditProfilePage(),
+      binding: ProfileBinding(),
+    ),
+    GetPage(
       name: _Paths.ADMIN_PRETEST,
       page: () => const AdminPretestPage(standalone: true),
       binding: AdminBinding(),
@@ -188,6 +197,16 @@ class AppPages {
     GetPage(
       name: _Paths.ADMIN_QUESTION_FORM,
       page: () => const AdminQuestionFormPage(),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_TOPIC_QUIZ,
+      page: () => const AdminTopicQuizPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_TOPIC_QUIZ_FORM,
+      page: () => const AdminTopicQuizFormPage(),
       binding: AdminBinding(),
     ),
   ];

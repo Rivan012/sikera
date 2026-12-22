@@ -214,8 +214,8 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primary700,
+          disabledForegroundColor: textMutedLight,
           minimumSize: const Size(double.infinity, 48),
-          side: const BorderSide(color: primary700, width: 1.2),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMd),
           ),
@@ -224,6 +224,13 @@ class AppTheme {
             fontWeight: FontWeight.w700,
             fontFamily: 'Roboto',
           ),
+        ).copyWith(
+          side: WidgetStateBorderSide.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return const BorderSide(color: borderLight, width: 1.2);
+            }
+            return const BorderSide(color: primary700, width: 1.2);
+          }),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -360,8 +367,8 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primary500,
+          disabledForegroundColor: textMutedDark,
           minimumSize: const Size(double.infinity, 48),
-          side: const BorderSide(color: primary500, width: 1.2),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMd),
           ),
@@ -370,6 +377,13 @@ class AppTheme {
             fontWeight: FontWeight.w700,
             fontFamily: 'Roboto',
           ),
+        ).copyWith(
+          side: WidgetStateBorderSide.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return const BorderSide(color: borderDark, width: 1.2);
+            }
+            return const BorderSide(color: primary500, width: 1.2);
+          }),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(

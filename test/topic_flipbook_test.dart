@@ -359,6 +359,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TopicVideoPlayer), findsOneWidget);
     expect(find.byType(PageView), findsNothing);
+    expect(find.text('Submateri 1.4'), findsOneWidget);
+    expect(find.text('Materi video'), findsOneWidget);
     expect(find.text('Bacaan pendamping'), findsOneWidget);
     expect(find.text('Selesai Menonton'), findsOneWidget);
     expect(find.byIcon(Icons.share_outlined), findsNothing);
@@ -374,6 +376,169 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TopicFlipbook), findsOneWidget);
     expect(find.byType(TopicVideoPlayer), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Video topic renders material_description and empty state across viewports', (
+    tester,
+  ) async {
+    Get.testMode = true;
+    final controller =
+        Get.put<EducationController>(_EducationController())
+            as _EducationController;
+    addTearDown(Get.reset);
+
+    for (final dark in [false, true]) {
+      for (final size in [
+        const Size(320, 640),
+        const Size(844, 390),
+        const Size(1280, 900),
+      ]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        controller.currentTopic.value = TopicModel(
+          id: 24,
+          topicCode: '1.2',
+          title: 'Test',
+          youtubeVideoId: 'aoQvIGQu6u4',
+          materialDescription: 'Halo Semuanya',
+          hasVideo: true,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          GetMaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const TopicPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TopicVideoPlayer), findsOneWidget);
+        expect(find.text('Submateri 1.2'), findsOneWidget);
+        expect(find.text('Test'), findsOneWidget);
+        expect(find.text('Deskripsi Materi'), findsOneWidget);
+        expect(find.text('Halo Semuanya'), findsOneWidget);
+        expect(
+          tester.getRect(find.byType(TopicVideoPlayer)).right,
+          lessThanOrEqualTo(size.width),
+        );
+
+        await tester.scrollUntilVisible(
+          find.text('Selesai Menonton'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Selesai Menonton'), findsOneWidget);
+        expect(
+          tester.getRect(find.text('Selesai Menonton')).bottom,
+          lessThanOrEqualTo(size.height),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    }
+
+    await tester.scrollUntilVisible(
+      find.text('Submateri 1.2'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    controller.currentTopic.value = TopicModel(
+      id: 22,
+      topicCode: '2.2',
+      title: 'Mengenal Masa Remaja',
+      youtubeVideoId: 'SjrcL-w9JCc',
+      materialDescription: null,
+      hasVideo: true,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Submateri 2.2'), findsOneWidget);
+    expect(find.text('Mengenal Masa Remaja'), findsOneWidget);
+    expect(find.text('Deskripsi Materi'), findsOneWidget);
+    expect(
+      find.text('Belum ada deskripsi untuk materi video ini.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Coba Lagi'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Flipbook video page and player update show materialDescription', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      data: TopicModel(
+        id: 6,
+        topicCode: '1.6',
+        title: 'Materi teks dan video',
+        contentHtml: '<p>Paragraf bacaan</p>',
+        youtubeVideoId: 'aoQvIGQu6u4',
+        materialDescription: 'Ringkasan video pembelajaran',
+      ),
+    );
+
+    expect(find.text('Ringkasan video pembelajaran'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(find.byType(TopicVideoPlayer), findsOneWidget);
+    expect(find.text('Deskripsi Materi'), findsOneWidget);
+    expect(find.text('Ringkasan video pembelajaran'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: TopicVideoPlayer(
+              videoId: 'aoQvIGQu6u4',
+              topicCode: '1.2',
+              title: 'Video A',
+              description: 'Deskripsi A',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Video A'), findsOneWidget);
+    expect(find.text('Deskripsi A'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: TopicVideoPlayer(
+              videoId: 'SjrcL-w9JCc',
+              topicCode: '2.2',
+              title: 'Video B',
+              description: 'Deskripsi B',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Video B'), findsOneWidget);
+    expect(find.text('Deskripsi B'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

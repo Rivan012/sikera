@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/local_notification_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/dashboard_model.dart';
@@ -17,9 +18,34 @@ class EducationController extends GetxController {
   // Module List
   final modules = <DashboardModuleModel>[].obs;
 
-  // Global Post-Test Status (muncul 3 hari setelah menyelesaikan semua modul)
+  // Global Post-Test Status (disinkronkan dengan endpoint /posttest/status)
   final posttestStatus = Rxn<GlobalPosttestStatus>();
+  final isLoadingPosttestStatus = false.obs;
+  final posttestStatusError = ''.obs;
+  final isPosttestReminderEnabled = true.obs;
+  final isPosttestReminderScheduled = false.obs;
+  final scheduledPosttestReminderAt = Rxn<DateTime>();
+  final isTogglingPosttestReminder = false.obs;
   DateTime Function() nowProvider = DateTime.now;
+  int _loadingDepth = 0;
+  Future<bool>? _posttestStatusInFlight;
+  Future<void>? _refreshInFlight;
+  int _statusSyncGeneration = 0;
+  DateTime? _lastDedicatedStatusSyncAt;
+
+  void _beginLoading() {
+    _loadingDepth++;
+    isLoading.value = true;
+  }
+
+  void _endLoading() {
+    if (_loadingDepth > 0) {
+      _loadingDepth--;
+    }
+    if (_loadingDepth == 0) {
+      isLoading.value = false;
+    }
+  }
 
   // Module Detail
   final currentModule = Rxn<ModuleDetailModel>();
@@ -30,8 +56,24 @@ class EducationController extends GetxController {
   final isSubmitting = false.obs;
   final testResult = Rxn<Map<String, dynamic>>();
 
-  // Active Topic
+  // Active Topic & Unified Module Content
   final currentTopic = Rxn<TopicModel>();
+  final currentTopicQuiz = Rxn<TopicQuizModel>();
+  final unifiedTopics = <TopicModel>[].obs;
+  final unifiedTopicQuizzes = <UnifiedTopicQuizEntry>[].obs;
+  final activeSubchapterCode = ''.obs;
+  final topicLoadWarning = ''.obs;
+  final isLoadingTopicQuiz = false.obs;
+  final topicQuizError = ''.obs;
+  final topicQuizAnswers = <String, String>{}.obs;
+  final isSubmittingTopicQuiz = false.obs;
+  final topicQuizSubmitError = ''.obs;
+  final topicQuizResult = Rxn<TopicQuizAttemptResult>();
+  final topicQuizAnswersByTopic = <int, Map<String, String>>{}.obs;
+  final topicQuizResultsByTopic = <int, TopicQuizAttemptResult>{}.obs;
+  final submittingQuizTopicIds = <int>{}.obs;
+  final topicQuizSubmitErrorsByTopic = <int, String>{}.obs;
+  int _topicLoadGeneration = 0;
 
   GlobalPosttestStatus get effectivePosttestStatus {
     final total = modules.length;
@@ -44,33 +86,28 @@ class EducationController extends GetxController {
       final resolvedCompleted = server.totalModules > 0
           ? server.completedModules
           : completed;
-      final resolvedAllDone =
-          server.allModulesCompleted || (resolvedTotal > 0 && resolvedCompleted >= resolvedTotal);
+      final resolvedAllDone = server.totalModules > 0
+          ? server.allModulesCompleted
+          : (server.allModulesCompleted || allFromModules);
       final fallbackCompletedAt =
-          server.allModulesCompletedAt ??
-          _latestModuleCompletedAt() ??
-          (resolvedAllDone ? StorageService.getAllModulesCompletedAt() : null);
+          server.allModulesCompletedAt ?? _latestModuleCompletedAt();
 
       return server.copyWith(
         totalModules: resolvedTotal,
         completedModules: resolvedCompleted,
         allModulesCompleted: resolvedAllDone,
         allModulesCompletedAt: fallbackCompletedAt,
-        hasCompletedPosttest:
-            server.hasCompletedPosttest || StorageService.globalPosttestCompleted,
       );
     }
 
-    final completedAt = allFromModules
-        ? (_latestModuleCompletedAt() ?? StorageService.getAllModulesCompletedAt())
-        : null;
+    final completedAt = allFromModules ? _latestModuleCompletedAt() : null;
 
     return GlobalPosttestStatus(
       totalModules: total,
       completedModules: completed,
       allModulesCompleted: allFromModules,
       allModulesCompletedAt: completedAt,
-      hasCompletedPosttest: StorageService.globalPosttestCompleted,
+      hasCompletedPosttest: false,
       delayDays: GlobalPosttestStatus.requiredDelayDays,
     );
   }
@@ -86,32 +123,109 @@ class EducationController extends GetxController {
     return latest;
   }
 
-  Future<void> _syncCompletionTimestamp({
-    GlobalPosttestStatus? serverStatus,
+  Future<void> applyServerPosttestStatus(
+    GlobalPosttestStatus status, {
+    DateTime? serverTime,
+    DateTime? syncedAt,
+    bool fromDedicatedEndpoint = false,
   }) async {
-    final total = modules.length;
-    final completed = modules.where((m) => m.isTopicsCompleted).length;
-    final allDone =
-        (serverStatus?.allModulesCompleted ?? false) ||
-        (total > 0 && completed == total);
-
-    if (allDone) {
-      final existing = StorageService.getAllModulesCompletedAt();
-      final candidate =
-          serverStatus?.allModulesCompletedAt ??
-          _latestModuleCompletedAt() ??
-          existing ??
-          nowProvider();
-      if (existing == null || serverStatus?.allModulesCompletedAt != null) {
-        await StorageService.setAllModulesCompletedAt(candidate);
-      }
-    } else if (total > 0) {
+    final now = syncedAt ?? nowProvider();
+    final synced = status.withSyncContext(
+      serverTime: serverTime,
+      syncedAt: now,
+    );
+    posttestStatus.value = synced;
+    posttestStatusError.value = '';
+    if (fromDedicatedEndpoint) {
+      _lastDedicatedStatusSyncAt = now;
+    }
+    await StorageService.setGlobalPosttestCompleted(
+      synced.hasCompletedPosttest,
+    );
+    if (synced.allModulesCompleted && synced.allModulesCompletedAt != null) {
+      await StorageService.setAllModulesCompletedAt(
+        synced.allModulesCompletedAt!,
+      );
+    } else if (!synced.allModulesCompleted) {
       await StorageService.clearAllModulesCompletedAt();
     }
+    await syncPosttestNotification(now);
+  }
 
-    if (serverStatus?.hasCompletedPosttest == true) {
-      await StorageService.setGlobalPosttestCompleted(true);
+  Future<void> syncPosttestNotification([DateTime? referenceNow]) async {
+    final state = await LocalNotificationService.instance.syncPosttestCountdown(
+      effectivePosttestStatus,
+      now: referenceNow ?? nowProvider(),
+    );
+    isPosttestReminderEnabled.value = state.isEnabled;
+    isPosttestReminderScheduled.value = state.isScheduled;
+    scheduledPosttestReminderAt.value = state.scheduledAt;
+  }
+
+  Future<void> togglePosttestReminder() async {
+    if (isTogglingPosttestReminder.value) return;
+    isTogglingPosttestReminder.value = true;
+    try {
+      final state = await LocalNotificationService.instance
+          .togglePosttestReminder(
+            effectivePosttestStatus,
+            now: nowProvider(),
+          );
+      isPosttestReminderEnabled.value = state.isEnabled;
+      isPosttestReminderScheduled.value = state.isScheduled;
+      scheduledPosttestReminderAt.value = state.scheduledAt;
+
+      if (state.isEnabled && !state.isScheduled) {
+        Get.snackbar(
+          'Izin Notifikasi Diperlukan',
+          'Aktifkan izin notifikasi SIKERA di pengaturan perangkat agar pengingat Post-Test dapat dijadwalkan.',
+          backgroundColor: AppTheme.warning,
+          colorText: Colors.white,
+        );
+      }
+    } finally {
+      isTogglingPosttestReminder.value = false;
     }
+  }
+
+  Future<void> applyDashboardPosttestStatus(
+    GlobalPosttestStatus status, {
+    DateTime? serverTime,
+  }) async {
+    final now = nowProvider();
+    final lastDedicated = _lastDedicatedStatusSyncAt;
+    if (lastDedicated != null &&
+        now.difference(lastDedicated) < const Duration(seconds: 2)) {
+      return;
+    }
+    await applyServerPosttestStatus(
+      status,
+      serverTime: serverTime,
+      syncedAt: now,
+    );
+  }
+
+  bool _looksLikePosttestStatus(Map<String, dynamic> map) {
+    const keys = [
+      'posttest_gate',
+      'state',
+      'all_modules_completed',
+      'all_modules_completed_at',
+      'available_at',
+      'posttest_available_at',
+      'unlock_at',
+      'is_posttest_unlocked',
+      'is_unlocked',
+      'can_take_posttest',
+      'has_completed_posttest',
+      'remaining_seconds',
+      'remaining_minutes',
+      'remaining_hours',
+      'remaining_days',
+      'unlock_delay_days',
+      'delay_days',
+    ];
+    return keys.any(map.containsKey);
   }
 
   @override
@@ -121,99 +235,171 @@ class EducationController extends GetxController {
   }
 
   Future<void> fetchModules({bool forceRefresh = false}) async {
-    if (modules.isEmpty || forceRefresh) {
-      isLoading.value = true;
+    final showLoading = modules.isEmpty || forceRefresh;
+    if (showLoading) {
+      _beginLoading();
     }
     errorMessage.value = '';
 
-    final response = await ApiService.get(ApiConstants.modules);
+    try {
+      final statusFuture = _fetchPosttestStatusRaw(forceRefresh: forceRefresh);
+      final response = await ApiService.get(ApiConstants.modules);
 
-    isLoading.value = false;
-
-    if (response.success && response.data != null) {
-      List? rawList;
-      GlobalPosttestStatus? embeddedPosttest;
-      if (response.data is List) {
-        rawList = response.data as List;
-      } else if (response.data is Map) {
-        final map = response.data as Map;
-        if (map['modules'] is List) {
-          rawList = map['modules'] as List;
-        } else if (map['data'] is List) {
-          rawList = map['data'] as List;
+      if (response.success && response.data != null) {
+        List? rawList;
+        GlobalPosttestStatus? embeddedPosttest;
+        if (response.data is List) {
+          rawList = response.data as List;
+        } else if (response.data is Map) {
+          final map = response.data as Map;
+          if (map['modules'] is List) {
+            rawList = map['modules'] as List;
+          } else if (map['data'] is List) {
+            rawList = map['data'] as List;
+          }
+          final rawPosttest =
+              map['posttest_gate'] ?? map['posttest'] ?? map['posttest_status'];
+          if (rawPosttest is Map<String, dynamic>) {
+            embeddedPosttest = GlobalPosttestStatus.fromJson(
+              rawPosttest,
+              serverTime: response.serverTime,
+              syncedAt: nowProvider(),
+            );
+          }
         }
-        final rawPosttest = map['posttest'] ?? map['posttest_status'];
-        if (rawPosttest is Map<String, dynamic>) {
-          embeddedPosttest = GlobalPosttestStatus.fromJson(rawPosttest);
+
+        if (rawList != null) {
+          modules.value = rawList
+              .map(
+                (e) => DashboardModuleModel.fromJson(e as Map<String, dynamic>),
+              )
+              .toList();
+        }
+
+        final statusOk = await statusFuture;
+        if (!statusOk && embeddedPosttest != null) {
+          await applyServerPosttestStatus(
+            embeddedPosttest,
+            serverTime: response.serverTime,
+          );
+        } else if (statusOk) {
+          await syncPosttestNotification();
+        }
+      } else {
+        await statusFuture;
+        if (modules.isEmpty) {
+          errorMessage.value =
+              response.message ?? 'Gagal memuat daftar modul.';
         }
       }
-
-      if (rawList != null) {
-        modules.value = rawList
-            .map((e) => DashboardModuleModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-      }
-      if (embeddedPosttest != null) {
-        posttestStatus.value = embeddedPosttest;
-      }
-      await _syncCompletionTimestamp(serverStatus: embeddedPosttest);
-      if (embeddedPosttest == null) {
-        await fetchGlobalPosttestStatus();
-      }
-    } else {
-      if (modules.isEmpty) {
-        errorMessage.value = response.message ?? 'Gagal memuat daftar modul.';
+    } finally {
+      if (showLoading) {
+        _endLoading();
       }
     }
   }
 
-  Future<void> fetchGlobalPosttestStatus() async {
-    final response = await ApiService.get(ApiConstants.globalPosttestStatus);
-    if (response.success && response.data is Map<String, dynamic>) {
-      final parsed = GlobalPosttestStatus.fromJson(
-        response.data as Map<String, dynamic>,
-      );
-      posttestStatus.value = parsed;
-      await _syncCompletionTimestamp(serverStatus: parsed);
+  Future<void> fetchGlobalPosttestStatus({bool forceRefresh = false}) async {
+    await _fetchPosttestStatusRaw(forceRefresh: forceRefresh);
+  }
+
+  Future<bool> _fetchPosttestStatusRaw({bool forceRefresh = false}) {
+    if (!forceRefresh && _posttestStatusInFlight != null) {
+      return _posttestStatusInFlight!;
     }
+    final generation = ++_statusSyncGeneration;
+    late final Future<bool> future;
+    future = () async {
+      isLoadingPosttestStatus.value = true;
+      posttestStatusError.value = '';
+      try {
+        final response = await ApiService.get(ApiConstants.globalPosttestStatus);
+        if (generation != _statusSyncGeneration) return true;
+        if (response.success && response.data is Map<String, dynamic>) {
+          final parsed = GlobalPosttestStatus.fromJson(
+            response.data as Map<String, dynamic>,
+            serverTime: response.serverTime,
+            syncedAt: nowProvider(),
+          );
+          await applyServerPosttestStatus(
+            parsed,
+            serverTime: response.serverTime,
+            syncedAt: parsed.syncedAt,
+            fromDedicatedEndpoint: true,
+          );
+          return true;
+        }
+        if (posttestStatus.value == null) {
+          posttestStatusError.value =
+              response.message ??
+              'Gagal menyinkronkan jadwal Post-Test dengan server.';
+        } else {
+          final allLocalDone =
+              modules.isNotEmpty && modules.every((m) => m.isTopicsCompleted);
+          if (allLocalDone && !posttestStatus.value!.allModulesCompleted) {
+            posttestStatus.value = null;
+            posttestStatusError.value =
+                response.message ??
+                'Gagal menyinkronkan jadwal Post-Test dengan server.';
+          }
+        }
+        return false;
+      } finally {
+        if (generation == _statusSyncGeneration) {
+          isLoadingPosttestStatus.value = false;
+        }
+        if (identical(_posttestStatusInFlight, future)) {
+          _posttestStatusInFlight = null;
+        }
+      }
+    }();
+    _posttestStatusInFlight = future;
+    return future;
   }
 
   Future<void> fetchModuleDetail(int id) async {
-    if (currentModule.value == null || currentModule.value!.id != id) {
-      isLoading.value = true;
+    final showLoading =
+        currentModule.value == null || currentModule.value!.id != id;
+    if (showLoading) {
+      _beginLoading();
     }
     errorMessage.value = '';
 
-    final response = await ApiService.get(ApiConstants.moduleDetail(id));
-
-    isLoading.value = false;
-
-    if (response.success && response.data != null) {
-      if (response.data is Map<String, dynamic>) {
-        currentModule.value = ModuleDetailModel.fromJson(response.data);
+    try {
+      final response = await ApiService.get(ApiConstants.moduleDetail(id));
+      if (response.success && response.data != null) {
+        if (response.data is Map<String, dynamic>) {
+          currentModule.value = ModuleDetailModel.fromJson(response.data);
+        }
+      } else {
+        errorMessage.value = response.message ?? 'Gagal memuat detail modul.';
       }
-    } else {
-      errorMessage.value = response.message ?? 'Gagal memuat detail modul.';
+    } finally {
+      if (showLoading) {
+        _endLoading();
+      }
     }
   }
 
   Future<void> fetchPretest(int moduleId) async {
-    isLoading.value = true;
+    _beginLoading();
     errorMessage.value = '';
     answers.clear();
 
-    final response = await ApiService.get(ApiConstants.pretest(moduleId));
-
-    isLoading.value = false;
-
-    if (response.success && response.data != null) {
-      if (response.data is Map<String, dynamic> && response.data['questions'] is List) {
-        questions.value = (response.data['questions'] as List)
-            .map((e) => QuestionModel.fromJson(e as Map<String, dynamic>))
-            .toList();
+    try {
+      final response = await ApiService.get(ApiConstants.pretest(moduleId));
+      if (response.success && response.data != null) {
+        if (response.data is Map<String, dynamic> &&
+            response.data['questions'] is List) {
+          questions.value = (response.data['questions'] as List)
+              .map((e) => QuestionModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+      } else {
+        errorMessage.value = response.message ?? 'Gagal memuat soal pre-test.';
       }
-    } else {
-      errorMessage.value = response.message ?? 'Gagal memuat soal pre-test.';
+    } finally {
+      _endLoading();
     }
   }
 
@@ -238,20 +424,19 @@ class EducationController extends GetxController {
     isSubmitting.value = false;
 
     if (response.success && response.data != null) {
-      testResult.value = response.data is Map<String, dynamic> ? response.data : {};
+      final resultMap = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : <String, dynamic>{};
+      testResult.value = resultMap;
       await fetchModuleDetail(moduleId);
       refreshAllProgress(moduleId);
-      Get.offNamed(Routes.EDUCATION_MODULE_DETAIL, arguments: moduleId);
-      Get.snackbar(
-        'Pre-Test Selesai',
-        'Akses materi modul berhasil dibuka. Silakan pelajari submateri berikut.',
-        backgroundColor: AppTheme.success,
-        colorText: Colors.white,
-        icon: const Icon(Icons.check_circle_outline, color: Colors.white),
-        snackPosition: SnackPosition.BOTTOM,
-        duration: const Duration(seconds: 4),
-        margin: const EdgeInsets.all(16),
-        borderRadius: 12,
+      Get.offNamed(
+        Routes.EDUCATION_RESULT,
+        arguments: {
+          'isPretest': true,
+          'moduleId': moduleId,
+          'data': resultMap,
+        },
       );
     } else {
       Get.snackbar(
@@ -263,63 +448,638 @@ class EducationController extends GetxController {
     }
   }
 
-  Future<void> fetchTopic(int moduleId, int topicId) async {
-    isLoading.value = true;
+  void _clearActiveTopicState() {
+    currentTopic.value = null;
+    currentTopicQuiz.value = null;
+    unifiedTopics.clear();
+    unifiedTopicQuizzes.clear();
+    activeSubchapterCode.value = '';
+    topicLoadWarning.value = '';
+    topicQuizError.value = '';
+    topicQuizAnswers.clear();
+    isSubmittingTopicQuiz.value = false;
+    topicQuizSubmitError.value = '';
+    topicQuizResult.value = null;
+    topicQuizAnswersByTopic.clear();
+    topicQuizResultsByTopic.clear();
+    submittingQuizTopicIds.clear();
+    topicQuizSubmitErrorsByTopic.clear();
+  }
+
+  Future<void> fetchTopic(int moduleId, int topicId) =>
+      _fetchSingleTopic(moduleId, topicId);
+
+  Future<void> _fetchSingleTopic(
+    int moduleId,
+    int topicId, {
+    String subchapterCode = '',
+  }) async {
+    final generation = ++_topicLoadGeneration;
+    _beginLoading();
     errorMessage.value = '';
+    _clearActiveTopicState();
 
-    final response = await ApiService.get(ApiConstants.topic(moduleId, topicId));
-
-    isLoading.value = false;
-
-    if (response.success && response.data != null) {
-      if (response.data is Map<String, dynamic> && response.data['topic'] is Map<String, dynamic>) {
-        currentTopic.value = TopicModel.fromJson(response.data['topic']);
+    try {
+      final response = await ApiService.get(
+        ApiConstants.topic(moduleId, topicId),
+      );
+      if (generation != _topicLoadGeneration) return;
+      if (response.success && response.data != null) {
+        if (response.data is Map<String, dynamic> &&
+            response.data['topic'] is Map<String, dynamic>) {
+          final parsedTopic = TopicModel.fromJson(response.data['topic']);
+          currentTopic.value = parsedTopic;
+          unifiedTopics.assignAll([parsedTopic]);
+          activeSubchapterCode.value = subchapterCode.trim().isNotEmpty
+              ? subchapterCode.trim()
+              : parsedTopic.topicCode.trim();
+          final resolvedTopicId = parsedTopic.id > 0 ? parsedTopic.id : topicId;
+          if (parsedTopic.quiz != null &&
+              parsedTopic.quiz!.questions.isNotEmpty) {
+            currentTopicQuiz.value = parsedTopic.quiz;
+            unifiedTopicQuizzes.assignAll([
+              UnifiedTopicQuizEntry(
+                topicId: resolvedTopicId,
+                topicCode: parsedTopic.topicCode,
+                topicTitle: parsedTopic.title,
+                quiz: parsedTopic.quiz!,
+              ),
+            ]);
+          } else {
+            await fetchTopicQuiz(
+              moduleId,
+              resolvedTopicId,
+              generation: generation,
+            );
+          }
+        } else {
+          errorMessage.value = 'Format data submateri tidak sesuai.';
+        }
+      } else {
+        errorMessage.value = response.message ?? 'Gagal memuat submateri.';
       }
-    } else {
-      errorMessage.value = response.message ?? 'Gagal memuat submateri.';
+    } finally {
+      _endLoading();
+    }
+  }
+
+  /// Loads one subchapter's topic(s) sequentially so backend unlock rules stay
+  /// satisfied while keeping PDF, Video, and optional Quiz combined in one view.
+  Future<void> fetchSubchapter(
+    int moduleId,
+    List<int> topicIds, {
+    String subchapterCode = '',
+  }) async {
+    final uniqueIds = <int>[];
+    for (final id in topicIds) {
+      if (id > 0 && !uniqueIds.contains(id)) {
+        uniqueIds.add(id);
+      }
+    }
+    if (uniqueIds.isEmpty) {
+      errorMessage.value = 'Data subbab tidak valid.';
+      return;
+    }
+    if (uniqueIds.length == 1) {
+      await _fetchSingleTopic(
+        moduleId,
+        uniqueIds.first,
+        subchapterCode: subchapterCode,
+      );
+      return;
+    }
+
+    final generation = ++_topicLoadGeneration;
+    _beginLoading();
+    errorMessage.value = '';
+    _clearActiveTopicState();
+
+    try {
+      final loadedTopics = <TopicModel>[];
+      final loadedQuizzes = <UnifiedTopicQuizEntry>[];
+      String? firstTopicError;
+      String? firstQuizError;
+      var failedTopicCount = 0;
+
+      for (final id in uniqueIds) {
+        if (generation != _topicLoadGeneration) return;
+        final response = await ApiService.get(ApiConstants.topic(moduleId, id));
+        if (generation != _topicLoadGeneration) return;
+        if (response.success &&
+            response.data is Map<String, dynamic> &&
+            response.data['topic'] is Map<String, dynamic>) {
+          final parsed = TopicModel.fromJson(
+            response.data['topic'] as Map<String, dynamic>,
+          );
+          loadedTopics.add(parsed);
+          final resolvedTopicId = parsed.id > 0 ? parsed.id : id;
+          if (parsed.quiz != null && parsed.quiz!.questions.isNotEmpty) {
+            loadedQuizzes.add(
+              UnifiedTopicQuizEntry(
+                topicId: resolvedTopicId,
+                topicCode: parsed.topicCode,
+                topicTitle: parsed.title,
+                quiz: parsed.quiz!,
+              ),
+            );
+          } else {
+            final quizRes = await ApiService.get(
+              ApiConstants.topicQuiz(moduleId, resolvedTopicId),
+            );
+            if (generation != _topicLoadGeneration) return;
+            if (quizRes.success) {
+              final parsedQuiz = TopicQuizModel.maybeFromResponse(quizRes.data);
+              if (parsedQuiz != null && parsedQuiz.questions.isNotEmpty) {
+                loadedQuizzes.add(
+                  UnifiedTopicQuizEntry(
+                    topicId: resolvedTopicId,
+                    topicCode: parsed.topicCode,
+                    topicTitle: parsed.title,
+                    quiz: parsedQuiz,
+                  ),
+                );
+              }
+            } else if (quizRes.statusCode != 404) {
+              firstQuizError ??= quizRes.message ?? 'Gagal memuat kuis materi.';
+            }
+          }
+        } else {
+          failedTopicCount++;
+          firstTopicError ??= response.message ?? 'Gagal memuat bagian subbab.';
+        }
+      }
+
+      if (generation != _topicLoadGeneration) return;
+      if (loadedTopics.isEmpty) {
+        errorMessage.value = firstTopicError ?? 'Gagal memuat subbab materi.';
+        return;
+      }
+
+      unifiedTopics.assignAll(loadedTopics);
+      currentTopic.value = loadedTopics.first;
+      activeSubchapterCode.value = subchapterCode.trim().isNotEmpty
+          ? subchapterCode.trim()
+          : loadedTopics.first.topicCode.trim();
+      unifiedTopicQuizzes.assignAll(loadedQuizzes);
+      currentTopicQuiz.value = loadedQuizzes.isNotEmpty
+          ? loadedQuizzes.first.quiz
+          : null;
+      topicLoadWarning.value = failedTopicCount > 0
+          ? '$failedTopicCount bagian subbab belum dapat dimuat. ${firstTopicError ?? ''}'
+                .trim()
+          : '';
+      topicQuizError.value = firstQuizError ?? '';
+    } finally {
+      _endLoading();
+    }
+  }
+
+  /// Loads all topics in a module sequentially so backend topic-unlocking stays
+  /// satisfied, then orders quizzes for the unified PDF -> Video -> Quiz flow.
+  Future<void> fetchUnifiedModuleContent(int moduleId) async {
+    final generation = ++_topicLoadGeneration;
+    _beginLoading();
+    errorMessage.value = '';
+    _clearActiveTopicState();
+
+    try {
+      var module = currentModule.value;
+      if (module == null || module.id != moduleId || module.topics.isEmpty) {
+        final detailRes = await ApiService.get(
+          ApiConstants.moduleDetail(moduleId),
+        );
+        if (generation != _topicLoadGeneration) return;
+        if (detailRes.success && detailRes.data is Map<String, dynamic>) {
+          module = ModuleDetailModel.fromJson(
+            detailRes.data as Map<String, dynamic>,
+          );
+          currentModule.value = module;
+        } else {
+          errorMessage.value =
+              detailRes.message ?? 'Gagal memuat materi modul.';
+          return;
+        }
+      }
+
+      if (!module.hasPretest) return;
+
+      if (module.topics.isEmpty) {
+        return;
+      }
+
+      final loadedTopics = <TopicModel>[];
+      final loadedQuizzes = <UnifiedTopicQuizEntry>[];
+      String? firstTopicError;
+      String? firstQuizError;
+      var failedTopicCount = 0;
+
+      for (final summary in module.topics) {
+        if (generation != _topicLoadGeneration) return;
+        final response = await ApiService.get(
+          ApiConstants.topic(moduleId, summary.id),
+        );
+        if (generation != _topicLoadGeneration) return;
+        if (response.success &&
+            response.data is Map<String, dynamic> &&
+            response.data['topic'] is Map<String, dynamic>) {
+          final parsed = TopicModel.fromJson(
+            response.data['topic'] as Map<String, dynamic>,
+          );
+          loadedTopics.add(parsed);
+          final resolvedTopicId = parsed.id > 0 ? parsed.id : summary.id;
+          if (parsed.quiz != null && parsed.quiz!.questions.isNotEmpty) {
+            loadedQuizzes.add(
+              UnifiedTopicQuizEntry(
+                topicId: resolvedTopicId,
+                topicCode: parsed.topicCode,
+                topicTitle: parsed.title,
+                quiz: parsed.quiz!,
+              ),
+            );
+          } else {
+            final quizRes = await ApiService.get(
+              ApiConstants.topicQuiz(moduleId, resolvedTopicId),
+            );
+            if (generation != _topicLoadGeneration) return;
+            if (quizRes.success) {
+              final parsedQuiz = TopicQuizModel.maybeFromResponse(quizRes.data);
+              if (parsedQuiz != null && parsedQuiz.questions.isNotEmpty) {
+                loadedQuizzes.add(
+                  UnifiedTopicQuizEntry(
+                    topicId: resolvedTopicId,
+                    topicCode: parsed.topicCode,
+                    topicTitle: parsed.title,
+                    quiz: parsedQuiz,
+                  ),
+                );
+              }
+            } else if (quizRes.statusCode != 404) {
+              firstQuizError ??= quizRes.message ?? 'Gagal memuat kuis materi.';
+            }
+          }
+        } else {
+          failedTopicCount++;
+          firstTopicError ??= response.message ?? 'Gagal memuat materi modul.';
+        }
+      }
+
+      if (generation != _topicLoadGeneration) return;
+
+      if (loadedTopics.isEmpty) {
+        errorMessage.value = firstTopicError ?? 'Gagal memuat materi modul.';
+        return;
+      }
+
+      unifiedTopics.assignAll(loadedTopics);
+      currentTopic.value = loadedTopics.first;
+      unifiedTopicQuizzes.assignAll(loadedQuizzes);
+      currentTopicQuiz.value = loadedQuizzes.isNotEmpty
+          ? loadedQuizzes.first.quiz
+          : null;
+      topicLoadWarning.value = failedTopicCount > 0
+          ? '$failedTopicCount bagian materi belum dapat dimuat. ${firstTopicError ?? ''}'
+                .trim()
+          : '';
+      topicQuizError.value = firstQuizError ?? '';
+    } finally {
+      _endLoading();
+    }
+  }
+
+  Future<void> retryUnifiedQuizzes(int moduleId) async {
+    final activeGen = _topicLoadGeneration;
+    if (unifiedTopics.isEmpty) {
+      final topic = currentTopic.value;
+      if (topic != null && topic.id > 0) {
+        await fetchTopicQuiz(moduleId, topic.id, generation: activeGen);
+      }
+      return;
+    }
+
+    isLoadingTopicQuiz.value = true;
+    topicQuizError.value = '';
+    try {
+      final loadedQuizzes = <UnifiedTopicQuizEntry>[];
+      String? firstQuizError;
+      for (final topic in unifiedTopics) {
+        if (activeGen != _topicLoadGeneration) return;
+        if (topic.quiz != null && topic.quiz!.questions.isNotEmpty) {
+          loadedQuizzes.add(
+            UnifiedTopicQuizEntry(
+              topicId: topic.id,
+              topicCode: topic.topicCode,
+              topicTitle: topic.title,
+              quiz: topic.quiz!,
+            ),
+          );
+          continue;
+        }
+        final response = await ApiService.get(
+          ApiConstants.topicQuiz(moduleId, topic.id),
+        );
+        if (activeGen != _topicLoadGeneration) return;
+        if (response.success) {
+          final parsed = TopicQuizModel.maybeFromResponse(response.data);
+          if (parsed != null && parsed.questions.isNotEmpty) {
+            loadedQuizzes.add(
+              UnifiedTopicQuizEntry(
+                topicId: topic.id,
+                topicCode: topic.topicCode,
+                topicTitle: topic.title,
+                quiz: parsed,
+              ),
+            );
+          }
+        } else if (response.statusCode != 404) {
+          firstQuizError ??= response.message ?? 'Gagal memuat kuis materi.';
+        }
+      }
+      if (activeGen != _topicLoadGeneration) return;
+      unifiedTopicQuizzes.assignAll(loadedQuizzes);
+      currentTopicQuiz.value = loadedQuizzes.isNotEmpty
+          ? loadedQuizzes.first.quiz
+          : null;
+      topicQuizError.value = firstQuizError ?? '';
+    } finally {
+      if (activeGen == _topicLoadGeneration) {
+        isLoadingTopicQuiz.value = false;
+      }
+    }
+  }
+
+  Future<void> fetchTopicQuiz(
+    int moduleId,
+    int topicId, {
+    int? generation,
+  }) async {
+    final activeGen = generation ?? _topicLoadGeneration;
+    isLoadingTopicQuiz.value = true;
+    topicQuizError.value = '';
+
+    try {
+      final response = await ApiService.get(
+        ApiConstants.topicQuiz(moduleId, topicId),
+      );
+      if (activeGen != _topicLoadGeneration) return;
+
+      if (response.success) {
+        final parsed = TopicQuizModel.maybeFromResponse(response.data);
+        currentTopicQuiz.value = parsed;
+        if (parsed != null && parsed.questions.isNotEmpty) {
+          final topic = currentTopic.value;
+          unifiedTopicQuizzes.assignAll([
+            UnifiedTopicQuizEntry(
+              topicId: topicId,
+              topicCode: topic?.topicCode ?? '',
+              topicTitle: topic?.title ?? '',
+              quiz: parsed,
+            ),
+          ]);
+        } else {
+          unifiedTopicQuizzes.clear();
+        }
+      } else if (response.statusCode == 404) {
+        currentTopicQuiz.value = null;
+        unifiedTopicQuizzes.clear();
+      } else {
+        topicQuizError.value = response.message ?? 'Gagal memuat kuis materi.';
+      }
+    } finally {
+      if (activeGen == _topicLoadGeneration) {
+        isLoadingTopicQuiz.value = false;
+      }
+    }
+  }
+
+  Map<String, String> quizAnswersForTopic(int topicId) {
+    final byTopic = topicQuizAnswersByTopic[topicId];
+    if (byTopic != null) return Map<String, String>.from(byTopic);
+    return Map<String, String>.from(topicQuizAnswers);
+  }
+
+  TopicQuizAttemptResult? quizResultForTopic(int topicId) {
+    if (topicQuizResultsByTopic.containsKey(topicId)) {
+      return topicQuizResultsByTopic[topicId];
+    }
+    if (unifiedTopicQuizzes.length <= 1) {
+      return topicQuizResult.value;
+    }
+    return null;
+  }
+
+  bool isSubmittingQuizForTopic(int topicId) {
+    return submittingQuizTopicIds.contains(topicId) ||
+        (unifiedTopicQuizzes.length <= 1 && isSubmittingTopicQuiz.value);
+  }
+
+  String quizSubmitErrorForTopic(int topicId) {
+    final byTopic = topicQuizSubmitErrorsByTopic[topicId];
+    if (byTopic != null) return byTopic;
+    if (unifiedTopicQuizzes.length <= 1) return topicQuizSubmitError.value;
+    return '';
+  }
+
+  void selectTopicQuizAnswer(String questionId, String answer) {
+    topicQuizAnswers[questionId] = answer;
+    if (topicQuizSubmitError.value.isNotEmpty) {
+      topicQuizSubmitError.value = '';
+    }
+  }
+
+  void selectQuizAnswerForTopic(int topicId, String questionId, String answer) {
+    final next = Map<String, String>.from(
+      topicQuizAnswersByTopic[topicId] ?? const {},
+    );
+    next[questionId] = answer;
+    topicQuizAnswersByTopic[topicId] = next;
+    topicQuizAnswersByTopic.refresh();
+    if ((topicQuizSubmitErrorsByTopic[topicId] ?? '').isNotEmpty) {
+      topicQuizSubmitErrorsByTopic[topicId] = '';
+      topicQuizSubmitErrorsByTopic.refresh();
+    }
+    if (unifiedTopicQuizzes.length <= 1) {
+      selectTopicQuizAnswer(questionId, answer);
+    }
+  }
+
+  Future<void> submitTopicQuiz(int moduleId, int topicId) async {
+    final quiz =
+        unifiedTopicQuizzes
+            .firstWhereOrNull((entry) => entry.topicId == topicId)
+            ?.quiz ??
+        unifiedTopics.firstWhereOrNull((item) => item.id == topicId)?.quiz ??
+        currentTopicQuiz.value ??
+        currentTopic.value?.quiz;
+    if (quiz == null ||
+        quiz.questions.isEmpty ||
+        isSubmittingQuizForTopic(topicId)) {
+      return;
+    }
+
+    final currentAnswers = quizAnswersForTopic(topicId);
+    final allAnswered = quiz.questions.every((q) {
+      final selected = currentAnswers[q.id.toString()];
+      return selected != null &&
+          q.options.any((option) => option.label == selected);
+    });
+    if (!allAnswered) {
+      const msg = 'Pilih jawaban untuk semua pertanyaan terlebih dahulu.';
+      topicQuizSubmitErrorsByTopic[topicId] = msg;
+      topicQuizSubmitErrorsByTopic.refresh();
+      if (unifiedTopicQuizzes.length <= 1) {
+        topicQuizSubmitError.value = msg;
+      }
+      return;
+    }
+
+    submittingQuizTopicIds.add(topicId);
+    submittingQuizTopicIds.refresh();
+    topicQuizSubmitErrorsByTopic[topicId] = '';
+    topicQuizSubmitErrorsByTopic.refresh();
+    if (unifiedTopicQuizzes.length <= 1) {
+      isSubmittingTopicQuiz.value = true;
+      topicQuizSubmitError.value = '';
+    }
+
+    try {
+      final response = await ApiService.post(
+        ApiConstants.topicQuizAttempts(moduleId, topicId),
+        body: {'answers': Map<String, String>.from(currentAnswers)},
+      );
+      if (response.success && response.data is Map<String, dynamic>) {
+        final parsed = TopicQuizAttemptResult.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+        topicQuizResultsByTopic[topicId] = parsed;
+        topicQuizResultsByTopic.refresh();
+        if (unifiedTopicQuizzes.length <= 1) {
+          topicQuizResult.value = parsed;
+        }
+      } else {
+        final msg =
+            response.message ?? 'Gagal mengirim jawaban kuis. Silakan coba lagi.';
+        topicQuizSubmitErrorsByTopic[topicId] = msg;
+        topicQuizSubmitErrorsByTopic.refresh();
+        if (unifiedTopicQuizzes.length <= 1) {
+          topicQuizSubmitError.value = msg;
+        }
+      }
+    } finally {
+      submittingQuizTopicIds.remove(topicId);
+      submittingQuizTopicIds.refresh();
+      if (unifiedTopicQuizzes.length <= 1) {
+        isSubmittingTopicQuiz.value = false;
+      }
+    }
+  }
+
+  void resetTopicQuizAttempt() {
+    topicQuizAnswers.clear();
+    topicQuizSubmitError.value = '';
+    topicQuizResult.value = null;
+  }
+
+  void resetQuizForTopic(int topicId) {
+    topicQuizAnswersByTopic.remove(topicId);
+    topicQuizAnswersByTopic.refresh();
+    topicQuizSubmitErrorsByTopic.remove(topicId);
+    topicQuizSubmitErrorsByTopic.refresh();
+    topicQuizResultsByTopic.remove(topicId);
+    topicQuizResultsByTopic.refresh();
+    if (unifiedTopicQuizzes.length <= 1) {
+      resetTopicQuizAttempt();
     }
   }
 
   Future<void> fetchGlobalPosttest() async {
-    isLoading.value = true;
+    _beginLoading();
     errorMessage.value = '';
     answers.clear();
 
-    final status = effectivePosttestStatus;
-    final availability = status.availabilityAt(nowProvider());
-    if (availability == PosttestAvailability.lockedIncompleteModules) {
-      isLoading.value = false;
-      errorMessage.value =
-          'Selesaikan seluruh modul terlebih dahulu. Post-Test akan terbuka ${status.delayDays} hari setelah semua modul tuntas.';
-      return;
-    }
-    if (availability == PosttestAvailability.waitingCooldown) {
-      isLoading.value = false;
-      errorMessage.value =
-          'Post-Test Akhir belum dapat dikerjakan. Tersedia dalam ${status.formatRemaining(nowProvider())}.';
-      return;
-    }
-
-    final response = await ApiService.get(ApiConstants.globalPosttest);
-
-    isLoading.value = false;
-
-    if (response.success && response.data != null) {
-      final raw = response.data;
-      List? rawQuestions;
-      if (raw is Map<String, dynamic> && raw['questions'] is List) {
-        rawQuestions = raw['questions'] as List;
-      } else if (raw is List) {
-        rawQuestions = raw;
+    try {
+      if (posttestStatus.value == null || !posttestStatus.value!.isUnlocked) {
+        await fetchGlobalPosttestStatus(forceRefresh: true);
       }
-      if (rawQuestions != null) {
-        questions.value = rawQuestions
-            .whereType<Map<String, dynamic>>()
-            .map(QuestionModel.fromJson)
-            .toList();
+
+      if (posttestStatus.value == null &&
+          posttestStatusError.value.isNotEmpty) {
+        errorMessage.value = posttestStatusError.value;
+        return;
       }
-    } else {
-      errorMessage.value = response.message ?? 'Gagal memuat soal Post-Test Akhir.';
+
+      final status = effectivePosttestStatus;
+      final now = nowProvider();
+      final availability = status.availabilityAt(now);
+      if (availability == PosttestAvailability.lockedIncompleteModules) {
+        final delayLabel = status.formatDelayLabel();
+        errorMessage.value = delayLabel.isNotEmpty
+            ? 'Selesaikan seluruh modul terlebih dahulu. Post-Test akan terbuka $delayLabel setelah semua modul tuntas.'
+            : 'Selesaikan seluruh modul terlebih dahulu sebelum mengerjakan Post-Test Akhir.';
+        return;
+      }
+      if (availability == PosttestAvailability.waitingCooldown) {
+        if (status.hasKnownSchedule) {
+          final waitText = status.remainingDuration(now) > Duration.zero
+              ? status.formatRemaining(now)
+              : (status.remainingLabel ?? 'konfirmasi jadwal dari server');
+          errorMessage.value =
+              'Post-Test Akhir belum dapat dikerjakan. Tersedia dalam $waitText.';
+        } else {
+          errorMessage.value =
+              'Post-Test Akhir belum dapat dikerjakan. Menunggu jadwal pembukaan dari server.';
+        }
+        return;
+      }
+
+      final response = await ApiService.get(ApiConstants.globalPosttest);
+
+      if (response.success && response.data != null) {
+        final raw = response.data;
+        List? rawQuestions;
+        if (raw is Map<String, dynamic> && raw['questions'] is List) {
+          rawQuestions = raw['questions'] as List;
+        } else if (raw is List) {
+          rawQuestions = raw;
+        }
+        if (rawQuestions != null) {
+          questions.value = rawQuestions
+              .whereType<Map<String, dynamic>>()
+              .map(QuestionModel.fromJson)
+              .toList();
+        }
+        if (posttestStatus.value != null && !posttestStatus.value!.isUnlocked) {
+          posttestStatus.value = posttestStatus.value!.copyWith(
+            isUnlocked: true,
+          );
+        }
+      } else {
+        if (response.statusCode == 403) {
+          if (response.data is Map<String, dynamic>) {
+            final rawMap = response.data as Map<String, dynamic>;
+            final statusMap = rawMap['data'] is Map<String, dynamic>
+                ? rawMap['data'] as Map<String, dynamic>
+                : rawMap;
+            if (_looksLikePosttestStatus(statusMap)) {
+              await applyServerPosttestStatus(
+                GlobalPosttestStatus.fromJson(
+                  statusMap,
+                  serverTime: response.serverTime,
+                  syncedAt: nowProvider(),
+                ),
+                serverTime: response.serverTime,
+              );
+            } else {
+              await fetchGlobalPosttestStatus(forceRefresh: true);
+            }
+          } else {
+            await fetchGlobalPosttestStatus(forceRefresh: true);
+          }
+        }
+        errorMessage.value =
+            response.message ?? 'Gagal memuat soal Post-Test Akhir.';
+      }
+    } finally {
+      _endLoading();
     }
   }
 
@@ -365,6 +1125,7 @@ class EducationController extends GetxController {
             : double.tryParse(resultMap['n_gain_score']?.toString() ?? ''),
         effectivenessCategory: resultMap['effectiveness_category']?.toString(),
       );
+      await syncPosttestNotification();
       refreshAllProgress();
       Get.offNamed(
         Routes.EDUCATION_RESULT,
@@ -385,22 +1146,25 @@ class EducationController extends GetxController {
   }
 
   Future<void> fetchPosttest(int moduleId) async {
-    isLoading.value = true;
+    _beginLoading();
     errorMessage.value = '';
     answers.clear();
 
-    final response = await ApiService.get(ApiConstants.posttest(moduleId));
-
-    isLoading.value = false;
-
-    if (response.success && response.data != null) {
-      if (response.data is Map<String, dynamic> && response.data['questions'] is List) {
-        questions.value = (response.data['questions'] as List)
-            .map((e) => QuestionModel.fromJson(e as Map<String, dynamic>))
-            .toList();
+    try {
+      final response = await ApiService.get(ApiConstants.posttest(moduleId));
+      if (response.success && response.data != null) {
+        if (response.data is Map<String, dynamic> &&
+            response.data['questions'] is List) {
+          questions.value = (response.data['questions'] as List)
+              .map((e) => QuestionModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+      } else {
+        errorMessage.value =
+            response.message ?? 'Gagal memuat soal post-test.';
       }
-    } else {
-      errorMessage.value = response.message ?? 'Gagal memuat soal post-test.';
+    } finally {
+      _endLoading();
     }
   }
 
@@ -443,15 +1207,33 @@ class EducationController extends GetxController {
   }
 
   Future<void> refreshAllProgress([int? moduleId]) async {
-    if (moduleId != null) {
-      await fetchModuleDetail(moduleId);
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) {
+      if (moduleId != null) {
+        await fetchModuleDetail(moduleId);
+      }
+      await inFlight;
+      return;
     }
-    await fetchModules(forceRefresh: true);
-    if (Get.isRegistered<HomeController>()) {
-      Get.find<HomeController>().fetchDashboard(forceRefresh: true);
-    }
-    if (Get.isRegistered<ProfileController>()) {
-      Get.find<ProfileController>().fetchProfile(forceRefresh: true);
+    final future = () async {
+      if (moduleId != null) {
+        await fetchModuleDetail(moduleId);
+      }
+      await fetchModules(forceRefresh: true);
+      if (Get.isRegistered<HomeController>()) {
+        Get.find<HomeController>().fetchDashboard(forceRefresh: true);
+      }
+      if (Get.isRegistered<ProfileController>()) {
+        Get.find<ProfileController>().fetchProfile(forceRefresh: true);
+      }
+    }();
+    _refreshInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
     }
   }
 }

@@ -53,6 +53,7 @@ class ApiConstants {
   static const String register = '/auth/register';
   static const String login = '/auth/login';
   static const String me = '/auth/me';
+  static const String updateBiodata = '/auth/biodata';
   static const String logout = '/auth/logout';
 
   // Google OAuth 2.0 API endpoints (Authorization Code + PKCE)
@@ -99,6 +100,10 @@ class ApiConstants {
   static String moduleBanner(int id) => '/modules/$id/banner';
   static String topic(int moduleId, int topicId) =>
       '/modules/$moduleId/topic/$topicId';
+  static String topicQuiz(int moduleId, int topicId) =>
+      '/modules/$moduleId/topic/$topicId/quiz';
+  static String topicQuizAttempts(int moduleId, int topicId) =>
+      '/modules/$moduleId/topic/$topicId/quiz/attempts';
   static String posttest(int id) => '/modules/$id/posttest';
 
   // Global Post-Test (terbuka 3 hari setelah semua modul selesai)
@@ -113,6 +118,8 @@ class ApiConstants {
   static const String adminPosttests = '/admin/posttest';
   static String adminPosttestItem(int questionId) =>
       '/admin/posttest/$questionId';
+  static String adminTopicQuiz(int moduleId, int topicId) =>
+      '/admin/modules/$moduleId/topic/$topicId/quiz';
 
   // Selfcare
   static const String selfcareSummary = '/selfcare/summary';
@@ -143,4 +150,7 @@ class ApiConstants {
   // Gamification
   static const String trivia = '/gamification/trivia';
   static const String mythFact = '/gamification/myth-fact';
+
+  // Rating / Feedback
+  static const String rating = '/rating';
 }

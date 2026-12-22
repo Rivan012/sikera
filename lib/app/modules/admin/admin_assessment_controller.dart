@@ -25,11 +25,40 @@ class AdminAssessmentController extends GetxController {
   final isLoadingPosttests = false.obs;
   final posttestError = ''.obs;
   final posttestDelayDays = GlobalPosttestStatus.requiredDelayDays.obs;
+  final posttestDelayDuration = const Duration(
+    days: GlobalPosttestStatus.requiredDelayDays,
+  ).obs;
 
   // Mutation states
   final isSaving = false.obs;
   final formErrorMessage = ''.obs;
   final deletingQuestionId = RxnInt();
+
+  // Topic Quiz management (per module + topic)
+  final selectedQuizModuleId = RxnInt();
+  final topicQuizTopics = <TopicModel>[].obs;
+  final isLoadingQuizTopics = false.obs;
+  final quizTopicsError = ''.obs;
+  final selectedQuizTopicId = RxnInt();
+  final adminTopicQuiz = Rxn<TopicQuizModel>();
+  final isLoadingTopicQuiz = false.obs;
+  final topicQuizError = ''.obs;
+  final isSavingTopicQuiz = false.obs;
+  final isDeletingTopicQuiz = false.obs;
+  final topicQuizFormError = ''.obs;
+
+  DashboardModuleModel? get selectedQuizModule {
+    final id = selectedQuizModuleId.value;
+    if (id == null) return modules.firstOrNull;
+    return modules.firstWhereOrNull((m) => m.id == id) ?? modules.firstOrNull;
+  }
+
+  TopicModel? get selectedQuizTopic {
+    final id = selectedQuizTopicId.value;
+    if (id == null) return topicQuizTopics.firstOrNull;
+    return topicQuizTopics.firstWhereOrNull((t) => t.id == id) ??
+        topicQuizTopics.firstOrNull;
+  }
 
   DashboardModuleModel? get selectedModule {
     final id = selectedModuleId.value;
@@ -136,12 +165,10 @@ class AdminAssessmentController extends GetxController {
     if (response.success && response.data != null) {
       if (response.data is Map<String, dynamic>) {
         final map = response.data as Map<String, dynamic>;
-        final delay = map['unlock_delay_days'] ?? map['delay_days'];
-        final parsedDelay = delay is int
-            ? delay
-            : int.tryParse(delay?.toString() ?? '');
-        if (parsedDelay != null && parsedDelay > 0) {
-          posttestDelayDays.value = parsedDelay;
+        final parsedDuration = GlobalPosttestStatus.parseDelayDuration(map);
+        if (parsedDuration != null) {
+          posttestDelayDuration.value = parsedDuration;
+          posttestDelayDays.value = parsedDuration.inDays;
         }
       }
 
@@ -291,5 +318,166 @@ class AdminAssessmentController extends GetxController {
       }
     }
     return null;
+  }
+
+  Future<void> loadTopicQuizTab({bool forceRefresh = false}) async {
+    await fetchModules(forceRefresh: forceRefresh);
+    final activeModuleId = selectedQuizModule?.id;
+    if (activeModuleId != null) {
+      selectedQuizModuleId.value = activeModuleId;
+      await selectQuizModule(activeModuleId, forceRefresh: forceRefresh);
+    }
+  }
+
+  Future<void> selectQuizModule(
+    int moduleId, {
+    bool forceRefresh = false,
+  }) async {
+    selectedQuizModuleId.value = moduleId;
+    isLoadingQuizTopics.value = true;
+    quizTopicsError.value = '';
+    if (forceRefresh) {
+      topicQuizTopics.clear();
+      adminTopicQuiz.value = null;
+    }
+
+    final response = await ApiService.get(ApiConstants.moduleDetail(moduleId));
+    isLoadingQuizTopics.value = false;
+
+    if (response.success && response.data is Map<String, dynamic>) {
+      final detail = ModuleDetailModel.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+      topicQuizTopics.value = detail.topics;
+      if (detail.topics.isEmpty) {
+        selectedQuizTopicId.value = null;
+        adminTopicQuiz.value = null;
+        topicQuizError.value = '';
+        return;
+      }
+      final currentTopicId = selectedQuizTopicId.value;
+      final resolvedTopicId =
+          currentTopicId != null &&
+              detail.topics.any((topic) => topic.id == currentTopicId)
+          ? currentTopicId
+          : detail.topics.first.id;
+      selectedQuizTopicId.value = resolvedTopicId;
+      await fetchAdminTopicQuiz(moduleId, resolvedTopicId);
+    } else {
+      topicQuizTopics.clear();
+      selectedQuizTopicId.value = null;
+      adminTopicQuiz.value = null;
+      quizTopicsError.value =
+          response.message ?? 'Gagal memuat daftar submateri modul.';
+    }
+  }
+
+  Future<void> selectQuizTopic(int topicId) async {
+    selectedQuizTopicId.value = topicId;
+    final moduleId = selectedQuizModuleId.value;
+    if (moduleId != null) {
+      await fetchAdminTopicQuiz(moduleId, topicId);
+    }
+  }
+
+  Future<void> fetchAdminTopicQuiz(int moduleId, int topicId) async {
+    isLoadingTopicQuiz.value = true;
+    topicQuizError.value = '';
+
+    final response = await ApiService.get(
+      ApiConstants.adminTopicQuiz(moduleId, topicId),
+    );
+    isLoadingTopicQuiz.value = false;
+
+    if (response.success) {
+      adminTopicQuiz.value = TopicQuizModel.maybeFromResponse(response.data);
+    } else if (response.statusCode == 404) {
+      adminTopicQuiz.value = null;
+    } else {
+      adminTopicQuiz.value = null;
+      topicQuizError.value =
+          response.message ?? 'Gagal memuat data Kuis Materi.';
+    }
+  }
+
+  Future<bool> saveAdminTopicQuiz({
+    required int moduleId,
+    required int topicId,
+    required TopicQuizPosition position,
+    required List<TopicQuizQuestionModel> questions,
+  }) async {
+    if (isSavingTopicQuiz.value) return false;
+    if (questions.isEmpty) {
+      topicQuizFormError.value = 'Tambahkan minimal satu pertanyaan kuis.';
+      return false;
+    }
+
+    isSavingTopicQuiz.value = true;
+    topicQuizFormError.value = '';
+
+    final payload = TopicQuizModel(
+      id: adminTopicQuiz.value?.id ?? 0,
+      position: position,
+      totalQuestions: questions.length,
+      questions: questions,
+    ).toAdminPayload();
+
+    final response = await ApiService.put(
+      ApiConstants.adminTopicQuiz(moduleId, topicId),
+      body: payload,
+    );
+
+    isSavingTopicQuiz.value = false;
+
+    if (response.success) {
+      final parsed = TopicQuizModel.maybeFromResponse(response.data);
+      if (parsed != null) {
+        adminTopicQuiz.value = parsed;
+      } else {
+        await fetchAdminTopicQuiz(moduleId, topicId);
+      }
+      return true;
+    }
+
+    topicQuizFormError.value =
+        response.message ?? 'Gagal menyimpan Kuis Materi. Silakan coba lagi.';
+    return false;
+  }
+
+  Future<bool> deleteAdminTopicQuiz({
+    required int moduleId,
+    required int topicId,
+  }) async {
+    if (isDeletingTopicQuiz.value) return false;
+    isDeletingTopicQuiz.value = true;
+
+    final response = await ApiService.delete(
+      ApiConstants.adminTopicQuiz(moduleId, topicId),
+    );
+
+    isDeletingTopicQuiz.value = false;
+
+    if (response.success) {
+      adminTopicQuiz.value = null;
+      Get.snackbar(
+        'Kuis Dihapus',
+        'Kuis materi berhasil dihapus dari submateri ini.',
+        backgroundColor: AppTheme.success,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(16),
+      );
+      return true;
+    }
+
+    Get.snackbar(
+      'Gagal Menghapus',
+      response.message ?? 'Kuis materi gagal dihapus. Silakan coba lagi.',
+      backgroundColor: AppTheme.error,
+      colorText: Colors.white,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(16),
+    );
+    return false;
   }
 }
