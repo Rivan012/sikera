@@ -8,6 +8,7 @@ import '../../../core/services/storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/state_view.dart';
 import '../../../data/models/module_model.dart';
+import 'pdf_zoom_viewer.dart';
 import 'topic_quiz_page_view.dart';
 import 'topic_video_player.dart';
 
@@ -620,10 +621,13 @@ class _BookPages extends StatefulWidget {
 
 class _BookPagesState extends State<_BookPages> {
   late final PageController _controller;
+  late final PdfZoomController _pdfZoomController;
   late List<_FlipbookPage> _entries;
   late List<_SectionSummary> _sections;
   final Map<int, Map<String, String>> _localQuizAnswersByTopic = {};
   int _currentPage = 0;
+  bool _isPdfZoomed = false;
+  bool _isCompanionModalOpen = false;
 
   @override
   void initState() {
@@ -632,6 +636,14 @@ class _BookPagesState extends State<_BookPages> {
     final initialPage = _resolveInitialPage();
     _currentPage = initialPage;
     _controller = PageController(initialPage: initialPage);
+    _pdfZoomController = PdfZoomController()..addListener(_onPdfZoomChanged);
+  }
+
+  void _onPdfZoomChanged() {
+    final zoomed = _pdfZoomController.isZoomed;
+    if (zoomed != _isPdfZoomed && mounted) {
+      setState(() => _isPdfZoomed = zoomed);
+    }
   }
 
   @override
@@ -864,12 +876,16 @@ class _BookPagesState extends State<_BookPages> {
 
   @override
   void dispose() {
+    _pdfZoomController
+      ..removeListener(_onPdfZoomChanged)
+      ..dispose();
     _controller.dispose();
     super.dispose();
   }
 
   void _turnTo(int page) {
     if (page < 0 || page >= _pageCount || !_controller.hasClients) return;
+    _pdfZoomController.reset(animate: false);
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpToPage(page);
     } else {
@@ -878,6 +894,62 @@ class _BookPagesState extends State<_BookPages> {
         duration: const Duration(milliseconds: 380),
         curve: Curves.easeInOutCubic,
       );
+    }
+  }
+
+  Future<void> _openFullscreenPdf(BuildContext context, int entryIndex) async {
+    final pdfEntries = <FullscreenPdfPageEntry>[];
+    final entryIndices = <int>[];
+    var initialPdfIdx = 0;
+
+    for (var i = 0; i < _entries.length; i++) {
+      final item = _entries[i];
+      if (item is _PdfPage) {
+        if (i == entryIndex) {
+          initialPdfIdx = pdfEntries.length;
+        }
+        final meta = [
+          if (item.topic.topicCode.trim().isNotEmpty)
+            'Subbab ${item.topic.topicCode.trim()}',
+          'PDF ${item.globalPdfIndex}/${item.totalPdfPages}',
+        ].join(' · ');
+        pdfEntries.add(
+          FullscreenPdfPageEntry(
+            document: item.document,
+            pageNumber: item.pageNumber,
+            title: item.topic.title.trim().isNotEmpty
+                ? item.topic.title.trim()
+                : _headerTitle(item),
+            metaLabel: meta,
+            description: item.topic.materialDescription,
+          ),
+        );
+        entryIndices.add(i);
+      }
+    }
+    if (pdfEntries.isEmpty) return;
+
+    final returnedIdx = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        fullscreenDialog: true,
+        builder: (_) => FullscreenPdfViewerPage(
+          pages: pdfEntries,
+          initialIndex: initialPdfIdx,
+          onShowDescription: (ctx, title, desc) =>
+              _showPdfDescriptionSheet(ctx, title: title, description: desc),
+        ),
+      ),
+    );
+    if (!mounted || returnedIdx == null) return;
+    if (returnedIdx >= 0 && returnedIdx < entryIndices.length) {
+      final targetEntryIndex = entryIndices[returnedIdx];
+      if (targetEntryIndex != _currentPage) {
+        _pdfZoomController.reset(animate: false);
+        setState(() => _currentPage = targetEntryIndex);
+        if (_controller.hasClients) {
+          _controller.jumpToPage(targetEntryIndex);
+        }
+      }
     }
   }
 
@@ -938,7 +1010,46 @@ class _BookPagesState extends State<_BookPages> {
     final secondary = isDark
         ? AppTheme.textSecondaryDark
         : AppTheme.textSecondaryLight;
+    final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
     final currentEntry = _entries[_currentPage.clamp(0, _entries.length - 1)];
+    final isPdfPage = currentEntry is _PdfPage;
+
+    final bottomNavBar = Row(
+      children: [
+        IconButton.filledTonal(
+          tooltip: 'Halaman sebelumnya',
+          onPressed: _currentPage == 0
+              ? null
+              : () => _turnTo(_currentPage - 1),
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            label: 'Halaman ${_currentPage + 1} dari $_pageCount',
+            child: Text(
+              MediaQuery.sizeOf(context).width < 360 &&
+                      MediaQuery.textScalerOf(context).scale(13) > 20
+                  ? '${_currentPage + 1} / $_pageCount'
+                  : 'Halaman ${_currentPage + 1} dari $_pageCount',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: secondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        IconButton.filledTonal(
+          tooltip: 'Halaman berikutnya',
+          onPressed: _currentPage == _pageCount - 1
+              ? null
+              : () => _turnTo(_currentPage + 1),
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
+      ],
+    );
 
     return SafeArea(
       child: CallbackShortcuts(
@@ -950,181 +1061,323 @@ class _BookPagesState extends State<_BookPages> {
           const SingleActivator(LogicalKeyboardKey.home): () => _turnTo(0),
           const SingleActivator(LogicalKeyboardKey.end): () =>
               _turnTo(_pageCount - 1),
+          if (isPdfPage) ...{
+            const SingleActivator(LogicalKeyboardKey.equal):
+                _pdfZoomController.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.add):
+                _pdfZoomController.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.minus):
+                _pdfZoomController.zoomOut,
+            const SingleActivator(LogicalKeyboardKey.digit0):
+                _pdfZoomController.reset,
+          },
         },
         child: Focus(
           autofocus: true,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? AppTheme.softAccentSurfaceDark
-                                : AppTheme.primary50,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            _headerIcon(currentEntry),
-                            color: accent,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            children: [
+              if (isPdfPage)
+                _buildPdfTopBar(
+                  context,
+                  entry: currentEntry,
+                  isDark: isDark,
+                )
+              else
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: Column(
+                        children: [
+                          Row(
                             children: [
-                              Text(
-                                _headerEyebrow(currentEntry),
-                                style: TextStyle(
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? AppTheme.softAccentSurfaceDark
+                                      : AppTheme.primary50,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  _headerIcon(currentEntry),
                                   color: accent,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  size: 21,
                                 ),
                               ),
-                              Text(
-                                _headerTitle(currentEntry),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: isDark
-                                      ? AppTheme.textPrimaryDark
-                                      : AppTheme.primary900,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _headerEyebrow(currentEntry),
+                                      style: TextStyle(
+                                        color: accent,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      _headerTitle(currentEntry),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? AppTheme.textPrimaryDark
+                                            : AppTheme.primary900,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                              ),
+                              IconButton(
+                                tooltip: 'Kembali ke sampul',
+                                onPressed: _currentPage == 0
+                                    ? null
+                                    : () => _turnTo(0),
+                                icon: const Icon(Icons.first_page_rounded),
                               ),
                             ],
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Kembali ke sampul',
-                          onPressed: _currentPage == 0
-                              ? null
-                              : () => _turnTo(0),
-                          icon: const Icon(Icons.first_page_rounded),
-                        ),
-                      ],
-                    ),
-                    if (_sections.length >= 2) ...[
-                      const SizedBox(height: 10),
-                      _buildSectionBar(
-                        context,
-                        activeSection: currentEntry.section,
-                        isDark: isDark,
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: PageView.builder(
-                          controller: _controller,
-                          itemCount: _pageCount,
-                          allowImplicitScrolling: true,
-                          onPageChanged: (page) =>
-                              setState(() => _currentPage = page),
-                          itemBuilder: (context, index) {
-                            final page = _buildPage(context, index);
-                            // Avoid 3D perspective transforms on platform-view video pages.
-                            if (MediaQuery.disableAnimationsOf(context) ||
-                                _entries[index] is _VideoPage) {
-                              return page;
-                            }
-                            return AnimatedBuilder(
-                              animation: _controller,
-                              child: page,
-                              builder: (_, child) {
-                                final current =
-                                    _controller.hasClients &&
-                                        _controller
-                                            .position
-                                            .hasContentDimensions
-                                    ? (_controller.page ??
-                                          _currentPage.toDouble())
-                                    : _currentPage.toDouble();
-                                final turn = (current - index).clamp(0.0, 1.0);
-                                if (turn <= 0.001) return child!;
-                                return Transform(
-                                  alignment: Alignment.centerLeft,
-                                  transform: Matrix4.identity()
-                                    ..setEntry(3, 2, 0.001)
-                                    ..rotateY(-turn * 1.2),
-                                  child: child,
-                                );
-                              },
-                            );
-                          },
-                        ),
+                          if (_sections.length >= 2) ...[
+                            const SizedBox(height: 10),
+                            _buildSectionBar(
+                              context,
+                              activeSection: currentEntry.section,
+                              isDark: isDark,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
+                  ),
+                ),
+              Expanded(
+                key: const ValueKey('flipbook-pageview-slot'),
+                child: PageView.builder(
+                  controller: _controller,
+                  physics: _isPdfZoomed
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  itemCount: _pageCount,
+                  allowImplicitScrolling: true,
+                  onPageChanged: (page) {
+                    _pdfZoomController.reset(animate: false);
+                    setState(() => _currentPage = page);
+                  },
+                  itemBuilder: (context, index) {
+                    final rawPage = _buildPage(context, index);
+                    final page = _entries[index] is _PdfPage
+                        ? rawPage
+                        : Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 760),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  14,
+                                ),
+                                child: rawPage,
+                              ),
+                            ),
+                          );
+                    // Avoid 3D perspective transforms on platform-view video pages.
+                    if (MediaQuery.disableAnimationsOf(context) ||
+                        _entries[index] is _VideoPage) {
+                      return page;
+                    }
+                    return AnimatedBuilder(
+                      animation: _controller,
+                      child: page,
+                      builder: (_, child) {
+                        final current =
+                            _controller.positions.length == 1 &&
+                                _controller.position.hasContentDimensions
+                            ? (_controller.page ?? _currentPage.toDouble())
+                            : _currentPage.toDouble();
+                        final turn = (current - index).clamp(0.0, 1.0);
+                        if (turn <= 0.001) return child!;
+                        return Transform(
+                          alignment: Alignment.centerLeft,
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.001)
+                            ..rotateY(-turn * 1.2),
+                          child: child,
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              if (isPdfPage)
+                Container(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    border: Border(top: BorderSide(color: borderColor)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LinearProgressIndicator(
                         value: (_currentPage + 1) / _pageCount,
                         color: accent,
                         backgroundColor: isDark
                             ? AppTheme.softAccentSurfaceDark
                             : AppTheme.primary50,
-                        minHeight: 5,
+                        minHeight: 3,
                         semanticsLabel: 'Posisi bacaan',
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        IconButton.filledTonal(
-                          tooltip: 'Halaman sebelumnya',
-                          onPressed: _currentPage == 0
-                              ? null
-                              : () => _turnTo(_currentPage - 1),
-                          icon: const Icon(Icons.chevron_left_rounded),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
                         ),
-                        Expanded(
-                          child: Semantics(
-                            liveRegion: true,
-                            label:
-                                'Halaman ${_currentPage + 1} dari $_pageCount',
-                            child: Text(
-                              MediaQuery.sizeOf(context).width < 360 &&
-                                      MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(13) >
-                                          20
-                                  ? '${_currentPage + 1} / $_pageCount'
-                                  : 'Halaman ${_currentPage + 1} dari $_pageCount',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: secondary,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        child: bottomNavBar,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: (_currentPage + 1) / _pageCount,
+                              color: accent,
+                              backgroundColor: isDark
+                                  ? AppTheme.softAccentSurfaceDark
+                                  : AppTheme.primary50,
+                              minHeight: 5,
+                              semanticsLabel: 'Posisi bacaan',
                             ),
                           ),
-                        ),
-                        IconButton.filledTonal(
-                          tooltip: 'Halaman berikutnya',
-                          onPressed: _currentPage == _pageCount - 1
-                              ? null
-                              : () => _turnTo(_currentPage + 1),
-                          icon: const Icon(Icons.chevron_right_rounded),
-                        ),
-                      ],
+                          const SizedBox(height: 10),
+                          bottomNavBar,
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPdfTopBar(
+    BuildContext context, {
+    required _PdfPage entry,
+    required bool isDark,
+  }) {
+    final theme = Theme.of(context);
+    final accent = isDark ? AppTheme.primary200 : AppTheme.primary700;
+    final secondary = isDark
+        ? AppTheme.textSecondaryDark
+        : AppTheme.textSecondaryLight;
+    final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
+    final pdfMeta = [
+      if (entry.topic.topicCode.trim().isNotEmpty)
+        'Subbab ${entry.topic.topicCode.trim()}',
+      'PDF ${entry.globalPdfIndex}/${entry.totalPdfPages}',
+    ].join(' · ');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(bottom: BorderSide(color: borderColor)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      child: Row(
+        children: [
+          if (_sections.length >= 2)
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: _buildSectionBar(
+                  context,
+                  activeSection: entry.section,
+                  isDark: isDark,
+                  compact: true,
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _headerTitle(entry),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isDark
+                          ? AppTheme.textPrimaryDark
+                          : AppTheme.primary900,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    pdfMeta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: secondary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_sections.length < 2 && _currentPage > 0)
+            IconButton(
+              tooltip: 'Kembali ke sampul',
+              onPressed: () => _turnTo(0),
+              icon: const Icon(Icons.first_page_rounded, size: 21),
+            ),
+          if (entry.topic.hasMaterialDescription)
+            IconButton(
+              tooltip: 'Lihat catatan materi PDF',
+              onPressed: () => _showPdfDescriptionSheet(
+                context,
+                title: entry.topic.title,
+                description: entry.topic.materialDescription!,
+              ),
+              icon: Icon(
+                Icons.info_outline_rounded,
+                size: 20,
+                color: accent,
+              ),
+            ),
+          IconButton(
+            key: const ValueKey('pdf-fullscreen-btn'),
+            tooltip: 'Layar penuh PDF',
+            onPressed: () => _openFullscreenPdf(context, _currentPage),
+            icon: Icon(
+              Icons.fullscreen_rounded,
+              size: 22,
+              color: isDark ? AppTheme.textPrimaryDark : AppTheme.primary900,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1133,6 +1386,7 @@ class _BookPagesState extends State<_BookPages> {
     BuildContext context, {
     required LessonSection activeSection,
     required bool isDark,
+    bool compact = false,
   }) {
     final activeBg = isDark ? AppTheme.primary500 : AppTheme.primary700;
     final activeFg = isDark ? AppTheme.primary900 : Colors.white;
@@ -1142,71 +1396,86 @@ class _BookPagesState extends State<_BookPages> {
         : AppTheme.textSecondaryLight;
     final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
 
+    final chips = [
+      for (var i = 0; i < _sections.length; i++)
+        Builder(
+          builder: (context) {
+            final sec = _sections[i];
+            final isSelected = sec.section == activeSection;
+            return Semantics(
+              button: true,
+              selected: isSelected,
+              label: 'Bagian ${i + 1}: ${sec.label}',
+              child: Material(
+                color: isSelected ? activeBg : inactiveBg,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  side: BorderSide(
+                    color: isSelected ? activeBg : borderColor,
+                    width: isSelected ? 1.5 : 1.0,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey('flipbook-section-${sec.section.name}'),
+                  onTap: () => _turnTo(sec.startPage),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 10 : 12,
+                        vertical: compact ? 6 : 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            sec.icon,
+                            size: compact ? 16 : 17,
+                            color: isSelected ? activeFg : inactiveFg,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${i + 1}. ${sec.label}',
+                            style: TextStyle(
+                              fontSize: compact ? 12.5 : 13,
+                              fontWeight: isSelected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: isSelected ? activeFg : inactiveFg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+    ];
+
+    if (compact) {
+      return Row(
+        key: const ValueKey('flipbook-section-bar'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            chips[i],
+          ],
+        ],
+      );
+    }
+
     return Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
         key: const ValueKey('flipbook-section-bar'),
         spacing: 8,
         runSpacing: 8,
-        children: [
-          for (var i = 0; i < _sections.length; i++)
-            Builder(
-              builder: (context) {
-                final sec = _sections[i];
-                final isSelected = sec.section == activeSection;
-                return Semantics(
-                  button: true,
-                  selected: isSelected,
-                  label: 'Bagian ${i + 1}: ${sec.label}',
-                  child: Material(
-                    color: isSelected ? activeBg : inactiveBg,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                      side: BorderSide(
-                        color: isSelected ? activeBg : borderColor,
-                        width: isSelected ? 1.5 : 1.0,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: ValueKey('flipbook-section-${sec.section.name}'),
-                      onTap: () => _turnTo(sec.startPage),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 44),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                sec.icon,
-                                size: 17,
-                                color: isSelected ? activeFg : inactiveFg,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '${i + 1}. ${sec.label}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: isSelected ? activeFg : inactiveFg,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-        ],
+        children: chips,
       ),
     );
   }
@@ -1292,87 +1561,155 @@ class _BookPagesState extends State<_BookPages> {
 
       case _PdfPage():
         final accent = isDark ? AppTheme.primary200 : AppTheme.primary700;
-        final secondary = isDark
-            ? AppTheme.textSecondaryDark
-            : AppTheme.textSecondaryLight;
-        final pdfMeta = [
-          if (entry.topic.topicCode.trim().isNotEmpty)
-            'Subbab ${entry.topic.topicCode.trim()}',
-          'PDF ${entry.globalPdfIndex}/${entry.totalPdfPages}',
-        ].join(' · ');
+        final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
+        final companionVideo = entry.topic.video;
+        final showCompanionVideoTrigger =
+            companionVideo != null &&
+            companionVideo.hasSource &&
+            entry.pageNumber ==
+                companionVideo.triggerPage(entry.document.pages.length);
+        final isActivePage = index == _currentPage;
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (entry.topic.hasMaterialDescription ||
-                widget.topics.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        pdfMeta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: secondary,
-                        ),
-                      ),
+            if (showCompanionVideoTrigger)
+              Container(
+                key: ValueKey(
+                  'pdf-companion-video-card-${entry.topic.id}-${entry.pageNumber}',
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppTheme.softAccentSurfaceDark
+                      : AppTheme.primary50,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: isDark
+                          ? AppTheme.primary500.withValues(alpha: 0.45)
+                          : AppTheme.strongBorderLight,
                     ),
-                    if (entry.topic.hasMaterialDescription)
-                      IconButton(
-                        tooltip: 'Lihat catatan materi PDF',
-                        onPressed: () => _showPdfDescriptionSheet(
-                          context,
-                          title: entry.topic.title,
-                          description: entry.topic.materialDescription!,
-                        ),
-                        icon: Icon(
-                          Icons.info_outline_rounded,
-                          size: 20,
+                  ),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 17,
                           color: accent,
                         ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Video pendamping (${companionVideo.position.label})',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? AppTheme.textPrimaryDark
+                                  : AppTheme.primary900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    TextButton.icon(
+                      key: ValueKey(
+                        'pdf-companion-video-btn-${entry.topic.id}-${entry.pageNumber}',
                       ),
+                      onPressed: () => _showCompanionVideoDialog(
+                        context,
+                        topic: entry.topic,
+                        video: companionVideo,
+                      ),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(88, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: const Text('Tonton Video'),
+                    ),
                   ],
                 ),
               ),
             Expanded(
-              child: Semantics(
-                label:
-                    'Halaman PDF ${entry.globalPdfIndex} dari ${entry.totalPdfPages}',
-                child: PdfPageView(
-                  document: entry.document,
-                  pageNumber: entry.pageNumber,
-                ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Semantics(
+                      label:
+                          'Halaman PDF ${entry.globalPdfIndex} dari ${entry.totalPdfPages}',
+                      child: ZoomablePdfPageView(
+                        document: entry.document,
+                        pageNumber: entry.pageNumber,
+                        controller: isActivePage ? _pdfZoomController : null,
+                        isActive: isActivePage,
+                      ),
+                    ),
+                  ),
+                  if (isActivePage)
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: PdfZoomControlsPill(
+                        controller: _pdfZoomController,
+                      ),
+                    ),
+                ],
               ),
             ),
-            if (transitionsToNextSection) ...[
-              const SizedBox(height: 10),
-              FilledButton.icon(
-                key: const ValueKey('flipbook-next-section-btn'),
-                onPressed: () => _turnTo(index + 1),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(200, 46),
+            if (transitionsToNextSection || isLast)
+              Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  border: Border(top: BorderSide(color: borderColor)),
                 ),
-                icon: Icon(
-                  nextEntry.section == LessonSection.video
-                      ? Icons.play_circle_outline_rounded
-                      : Icons.quiz_outlined,
-                  size: 20,
-                ),
-                label: Text(_nextSectionLabel(nextEntry.section)),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: transitionsToNextSection
+                    ? FilledButton.icon(
+                        key: const ValueKey('flipbook-next-section-btn'),
+                        onPressed: () => _turnTo(index + 1),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusMd,
+                            ),
+                          ),
+                        ),
+                        icon: Icon(
+                          nextEntry.section == LessonSection.video
+                              ? Icons.play_circle_outline_rounded
+                              : Icons.quiz_outlined,
+                          size: 19,
+                        ),
+                        label: Text(_nextSectionLabel(nextEntry.section)),
+                      )
+                    : FilledButton(
+                        onPressed: widget.onFinished,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusMd,
+                            ),
+                          ),
+                        ),
+                        child: const Text('Selesai Membaca'),
+                      ),
               ),
-            ] else if (isLast) ...[
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: widget.onFinished,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(180, 46),
-                ),
-                child: const Text('Selesai Membaca'),
-              ),
-            ],
           ],
         );
 
@@ -1840,55 +2177,141 @@ class _BookPagesState extends State<_BookPages> {
     }
   }
 
+  Future<void> _showCompanionVideoDialog(
+    BuildContext context, {
+    required TopicModel topic,
+    required TopicVideoModel video,
+  }) async {
+    if (_isCompanionModalOpen) return;
+    _isCompanionModalOpen = true;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          topic.title.trim().isNotEmpty
+                              ? topic.title.trim()
+                              : 'Video Pendamping',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppTheme.textPrimaryDark
+                                : AppTheme.primary900,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup video',
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                        ),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TopicVideoPlayer(
+                    videoId: video.youtubeVideoId ?? '',
+                    embedUrl: video.youtubeEmbedUrl,
+                    title: topic.title,
+                    description: video.description ?? topic.materialDescription,
+                    showHeader: false,
+                    showEmptyDescription: false,
+                    infoPadding: const EdgeInsets.only(top: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Tutup'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _isCompanionModalOpen = false;
+    }
+  }
+
   void _showPdfDescriptionSheet(
     BuildContext context, {
     required String title,
     required String description,
-  }) {
+  }) async {
+    if (_isCompanionModalOpen) return;
+    _isCompanionModalOpen = true;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  title.trim().isNotEmpty ? title.trim() : 'Catatan Materi',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: isDark
-                        ? AppTheme.textPrimaryDark
-                        : AppTheme.primary900,
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight,
+        builder: (sheetContext) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title.trim().isNotEmpty ? title.trim() : 'Catatan Materi',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? AppTheme.textPrimaryDark
+                          : AppTheme.primary900,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                SelectableText(
-                  description,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.55,
-                    color: isDark
-                        ? AppTheme.textSecondaryDark
-                        : AppTheme.textSecondaryLight,
+                  const SizedBox(height: 10),
+                  SelectableText(
+                    description,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.55,
+                      color: isDark
+                          ? AppTheme.textSecondaryDark
+                          : AppTheme.textSecondaryLight,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: const Text('Tutup'),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: const Text('Tutup'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      _isCompanionModalOpen = false;
+    }
   }
 }

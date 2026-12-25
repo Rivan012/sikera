@@ -198,6 +198,117 @@ void main() {
     );
   });
 
+  testWidgets('PDF fills full width, supports zoom controls, double-tap, and fullscreen sync', (
+    tester,
+  ) async {
+    const url = 'https://media.example.org/materi-zoom.pdf';
+    final data = File('test/fixtures/topic-two-pages.pdf').readAsBytesSync();
+    final pdfTopic = TopicModel.fromJson({
+      'id': 9,
+      'topic_code': '1.1',
+      'title': 'Modul PDF Full & Zoom',
+      'pdf_url': url,
+      'material_description': 'Catatan penting PDF.',
+    });
+    Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+    await tester.runAsync(() => pdfrxFlutterInitialize());
+
+    await http.runWithClient(
+      () async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              appBar: AppBar(title: const Text('Materi Pembelajaran')),
+              body: TopicFlipbook(
+                topic: pdfTopic,
+                onFinished: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        Future<void> waitFor(Finder finder) async {
+          for (var i = 0; i < 150 && finder.evaluate().isEmpty; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 30)),
+            );
+            await tester.pump(const Duration(milliseconds: 30));
+          }
+          expect(finder, findsWidgets);
+        }
+
+        final page1Finder = find.byWidgetPredicate(
+          (widget) => widget is PdfPageView && widget.pageNumber == 1,
+        );
+        await waitFor(
+          find.descendant(of: page1Finder, matching: find.byType(RawImage)),
+        );
+
+        // Full-width edge-to-edge PDF rendering on phone viewport.
+        expect(tester.getSize(page1Finder).width, closeTo(390.0, 0.5));
+        expect(find.byKey(const ValueKey('pdf-zoom-controls')), findsOneWidget);
+        expect(find.text('100%'), findsOneWidget);
+
+        // Zoom in with button -> locks PageView swipe while zoomed.
+        await tester.tap(find.byKey(const ValueKey('pdf-zoom-in-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('150%'), findsOneWidget);
+        expect(
+          tester.widget<PageView>(find.byType(PageView)).physics,
+          isA<NeverScrollableScrollPhysics>(),
+        );
+
+        // Zoom out back to 100% -> unlocks PageView swipe.
+        await tester.tap(find.byKey(const ValueKey('pdf-zoom-out-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('100%'), findsOneWidget);
+        expect(
+          tester.widget<PageView>(find.byType(PageView)).physics,
+          isNull,
+        );
+
+        // Double-tap zooms to 225%, tapping percentage pill resets to 100%.
+        final center = tester.getCenter(page1Finder);
+        await tester.tapAt(center);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tapAt(center);
+        await tester.pumpAndSettle();
+        expect(find.text('225%'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('pdf-zoom-reset-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('100%'), findsOneWidget);
+
+        // Open Fullscreen PDF, move to page 2, zoom, and exit -> syncs page 2.
+        await tester.tap(find.byKey(const ValueKey('pdf-fullscreen-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('pdf-fullscreen-page')), findsOneWidget);
+        expect(find.text('1 / 2'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Halaman berikutnya').last);
+        await tester.pumpAndSettle();
+        expect(find.text('2 / 2'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('pdf-fullscreen-exit-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('pdf-fullscreen-page')), findsNothing);
+        expect(find.text('Halaman 2 dari 2'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+      () => MockClient((_) async => http.Response.bytes(data, 200)),
+    );
+  });
+
   testWidgets('Buttons, swipe, keyboard, page boundaries and completion', (
     tester,
   ) async {

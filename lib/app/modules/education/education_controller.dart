@@ -18,10 +18,17 @@ class EducationController extends GetxController {
   // Module List
   final modules = <DashboardModuleModel>[].obs;
 
+  // Global Pre-Test Status (1x di awal sebelum Modul 1)
+  final pretestStatus = Rxn<GlobalPretestStatus>();
+  final isLoadingPretestStatus = false.obs;
+  final pretestStatusError = ''.obs;
+  final isPretestAlreadyCompleted = false.obs;
+
   // Global Post-Test Status (disinkronkan dengan endpoint /posttest/status)
   final posttestStatus = Rxn<GlobalPosttestStatus>();
   final isLoadingPosttestStatus = false.obs;
   final posttestStatusError = ''.obs;
+  final isPosttestAlreadyCompleted = false.obs;
   final isPosttestReminderEnabled = true.obs;
   final isPosttestReminderScheduled = false.obs;
   final scheduledPosttestReminderAt = Rxn<DateTime>();
@@ -63,6 +70,10 @@ class EducationController extends GetxController {
   final unifiedTopicQuizzes = <UnifiedTopicQuizEntry>[].obs;
   final activeSubchapterCode = ''.obs;
   final topicLoadWarning = ''.obs;
+  final topicLockReason = ModuleLockReason.none.obs;
+  final topicLockMessage = ''.obs;
+  final topicRequiredModuleId = RxnInt();
+  final topicRequiredModuleNumber = RxnInt();
   final isLoadingTopicQuiz = false.obs;
   final topicQuizError = ''.obs;
   final topicQuizAnswers = <String, String>{}.obs;
@@ -75,9 +86,114 @@ class EducationController extends GetxController {
   final topicQuizSubmitErrorsByTopic = <int, String>{}.obs;
   int _topicLoadGeneration = 0;
 
+  List<DashboardModuleModel> get resolvedModules =>
+      DashboardModuleModel.resolveSequentialLocks(
+        modules.toList(),
+        pretestStatus: pretestStatus.value,
+      );
+
+  GlobalPretestStatus get effectivePretestStatus {
+    final server = pretestStatus.value;
+    if (server != null) return server;
+
+    if (modules.isNotEmpty) {
+      if (modules.any((m) => m.lockReason == ModuleLockReason.pretestRequired)) {
+        return const GlobalPretestStatus(
+          state: 'ready',
+          hasCompletedPretest: false,
+          hasSubmittedPretest: false,
+          isPretestUnlocked: true,
+        );
+      }
+      if (modules.any(
+        (m) =>
+            m.hasPretest ||
+            m.pretestScore != null ||
+            m.completedTopics > 0 ||
+            m.progressPercentage > 0,
+      )) {
+        final score = modules
+            .firstWhereOrNull((m) => m.pretestScore != null)
+            ?.pretestScore;
+        return GlobalPretestStatus(
+          state: 'completed',
+          hasCompletedPretest: true,
+          hasSubmittedPretest: true,
+          isPretestUnlocked: false,
+          score: score,
+        );
+      }
+      return const GlobalPretestStatus();
+    }
+
+    final detail = currentModule.value;
+    if (detail != null) {
+      if (detail.pretestStatus != null) return detail.pretestStatus!;
+      final done =
+          detail.hasPretest &&
+          detail.lockReason != ModuleLockReason.pretestRequired;
+      return GlobalPretestStatus(
+        state: done ? 'completed' : 'ready',
+        hasCompletedPretest: done,
+        hasSubmittedPretest: done,
+        isPretestUnlocked: !done,
+        score: detail.pretestScore,
+      );
+    }
+
+    return const GlobalPretestStatus();
+  }
+
+  int? get firstActiveModuleId {
+    final list = resolvedModules;
+    if (list.isEmpty) return currentModule.value?.id;
+    final nonEmpty = list.firstWhereOrNull((m) => !m.isEmptyModule);
+    return (nonEmpty ?? list.first).id;
+  }
+
+  void applyServerPretestStatus(GlobalPretestStatus status) {
+    pretestStatus.value = status;
+    pretestStatusError.value = '';
+    if (status.hasCompletedPretest) {
+      isPretestAlreadyCompleted.value = true;
+    }
+    if (modules.isNotEmpty) {
+      modules.assignAll(
+        DashboardModuleModel.resolveSequentialLocks(
+          modules.toList(),
+          pretestStatus: status,
+        ),
+      );
+    }
+  }
+
+  Future<bool> fetchGlobalPretestStatus({bool forceRefresh = false}) async {
+    if (isLoadingPretestStatus.value && !forceRefresh) return false;
+    isLoadingPretestStatus.value = true;
+    pretestStatusError.value = '';
+    try {
+      final response = await ApiService.get(ApiConstants.globalPretestStatus);
+      if (response.success) {
+        final parsed = GlobalPretestStatus.maybeFromDynamic(response.data);
+        if (parsed != null) {
+          applyServerPretestStatus(parsed);
+          return true;
+        }
+      }
+      pretestStatusError.value =
+          response.message ?? 'Gagal memuat status Pre-Test awal.';
+      return false;
+    } finally {
+      isLoadingPretestStatus.value = false;
+    }
+  }
+
   GlobalPosttestStatus get effectivePosttestStatus {
-    final total = modules.length;
-    final completed = modules.where((m) => m.isTopicsCompleted).length;
+    final activeList = modules.any((m) => !m.isEmptyModule)
+        ? modules.where((m) => !m.isEmptyModule).toList()
+        : modules.toList();
+    final total = activeList.length;
+    final completed = activeList.where((m) => m.isTopicsCompleted).length;
     final allFromModules = total > 0 && completed == total;
     final server = posttestStatus.value;
 
@@ -247,6 +363,7 @@ class EducationController extends GetxController {
 
       if (response.success && response.data != null) {
         List? rawList;
+        GlobalPretestStatus? embeddedPretest;
         GlobalPosttestStatus? embeddedPosttest;
         if (response.data is List) {
           rawList = response.data as List;
@@ -257,6 +374,9 @@ class EducationController extends GetxController {
           } else if (map['data'] is List) {
             rawList = map['data'] as List;
           }
+          embeddedPretest = GlobalPretestStatus.maybeFromDynamic(
+            map['pretest_status'] ?? map,
+          );
           final rawPosttest =
               map['posttest_gate'] ?? map['posttest'] ?? map['posttest_status'];
           if (rawPosttest is Map<String, dynamic>) {
@@ -268,12 +388,21 @@ class EducationController extends GetxController {
           }
         }
 
+        if (embeddedPretest != null) {
+          pretestStatus.value = embeddedPretest;
+          pretestStatusError.value = '';
+        }
+
         if (rawList != null) {
-          modules.value = rawList
+          final parsedList = rawList
               .map(
                 (e) => DashboardModuleModel.fromJson(e as Map<String, dynamic>),
               )
               .toList();
+          modules.value = DashboardModuleModel.resolveSequentialLocks(
+            parsedList,
+            pretestStatus: embeddedPretest ?? pretestStatus.value,
+          );
         }
 
         final statusOk = await statusFuture;
@@ -334,8 +463,12 @@ class EducationController extends GetxController {
               response.message ??
               'Gagal menyinkronkan jadwal Post-Test dengan server.';
         } else {
-          final allLocalDone =
-              modules.isNotEmpty && modules.every((m) => m.isTopicsCompleted);
+              final activeList = modules.any((m) => !m.isEmptyModule)
+                  ? modules.where((m) => !m.isEmptyModule).toList()
+                  : modules.toList();
+              final allLocalDone =
+                  activeList.isNotEmpty &&
+                  activeList.every((m) => m.isTopicsCompleted);
           if (allLocalDone && !posttestStatus.value!.allModulesCompleted) {
             posttestStatus.value = null;
             posttestStatusError.value =
@@ -369,8 +502,86 @@ class EducationController extends GetxController {
       final response = await ApiService.get(ApiConstants.moduleDetail(id));
       if (response.success && response.data != null) {
         if (response.data is Map<String, dynamic>) {
-          currentModule.value = ModuleDetailModel.fromJson(response.data);
+          final rawMap = response.data as Map<String, dynamic>;
+          var parsed = ModuleDetailModel.fromJson(rawMap);
+          if (parsed.pretestStatus != null) {
+            applyServerPretestStatus(parsed.pretestStatus!);
+          }
+          final hasExplicitLock =
+              rawMap.containsKey('is_locked') ||
+              (rawMap['module'] is Map &&
+                  (rawMap['module'] as Map).containsKey('is_locked'));
+          if (!hasExplicitLock && !parsed.isLocked) {
+            final summary = resolvedModules.firstWhereOrNull((m) => m.id == id);
+            if (summary != null && summary.isLocked) {
+              parsed = ModuleDetailModel(
+                id: parsed.id,
+                moduleNumber: parsed.moduleNumber,
+                title: parsed.title,
+                subtitle: parsed.subtitle,
+                description: parsed.description,
+                bannerImage: parsed.bannerImage,
+                estimatedTime: parsed.estimatedTime,
+                isLocked: true,
+                lockReason: summary.lockReason,
+                requiredModuleId: summary.requiredModuleId,
+                requiredModuleNumber: summary.requiredModuleNumber,
+                requiredModuleTitle: summary.requiredModuleTitle,
+                hasPretest: summary.hasPretest,
+                pretestScore: parsed.pretestScore ?? summary.pretestScore,
+                allTopicsDone: parsed.allTopicsDone,
+                hasPosttest: parsed.hasPosttest,
+                posttestScore: parsed.posttestScore,
+                nGain: parsed.nGain,
+                pretestStatus: parsed.pretestStatus,
+                topics: parsed.topics,
+              );
+            }
+          }
+          currentModule.value = parsed;
         }
+      } else if (response.statusCode == 403 && response.data is Map) {
+        final rawMap = Map<String, dynamic>.from(response.data as Map);
+        final embeddedPretest = GlobalPretestStatus.maybeFromDynamic(rawMap);
+        if (embeddedPretest != null) {
+          applyServerPretestStatus(embeddedPretest);
+        }
+        final summary = resolvedModules.firstWhereOrNull((m) => m.id == id);
+        final reqPretest = rawMap['requires_pretest'] == true;
+        final reqPrev = rawMap['requires_previous_module'] == true;
+        final reqId = rawMap['required_module_id'] is int
+            ? rawMap['required_module_id'] as int
+            : int.tryParse('${rawMap['required_module_id']}') ??
+                  summary?.requiredModuleId;
+        final reqNum = rawMap['required_module_number'] is int
+            ? rawMap['required_module_number'] as int
+            : int.tryParse('${rawMap['required_module_number']}') ??
+                  summary?.requiredModuleNumber;
+        final lockReason = ModuleLockReason.fromRaw(
+          rawMap['lock_reason'],
+          isLocked: true,
+          hasPretest: !reqPretest,
+          requiresPretestFlag: reqPretest,
+          requiresPreviousFlag: reqPrev,
+          requiredModuleId: reqId,
+          requiredModuleNumber: reqNum,
+        );
+        currentModule.value = ModuleDetailModel(
+          id: summary?.id ?? id,
+          moduleNumber: summary?.moduleNumber ?? id,
+          title: summary?.title ?? 'Modul $id',
+          subtitle: summary?.subtitle,
+          description: summary?.subtitle,
+          bannerImage: summary?.bannerImage,
+          estimatedTime: summary?.estimatedTime,
+          isLocked: true,
+          lockReason: lockReason,
+          requiredModuleId: reqId,
+          requiredModuleNumber: reqNum,
+          requiredModuleTitle: summary?.requiredModuleTitle,
+          hasPretest: lockReason != ModuleLockReason.pretestRequired,
+          hasPosttest: summary?.hasPosttest ?? false,
+        );
       } else {
         errorMessage.value = response.message ?? 'Gagal memuat detail modul.';
       }
@@ -381,29 +592,68 @@ class EducationController extends GetxController {
     }
   }
 
-  Future<void> fetchPretest(int moduleId) async {
+  Future<void> fetchPretest([int? moduleId]) async {
     _beginLoading();
     errorMessage.value = '';
+    isPretestAlreadyCompleted.value = false;
     answers.clear();
 
     try {
-      final response = await ApiService.get(ApiConstants.pretest(moduleId));
+      final response = await ApiService.get(ApiConstants.globalPretest);
       if (response.success && response.data != null) {
+        final embeddedStatus = GlobalPretestStatus.maybeFromDynamic(
+          response.data,
+        );
+        if (embeddedStatus != null) {
+          applyServerPretestStatus(embeddedStatus);
+        }
         if (response.data is Map<String, dynamic> &&
             response.data['questions'] is List) {
           questions.value = (response.data['questions'] as List)
-              .map((e) => QuestionModel.fromJson(e as Map<String, dynamic>))
+              .whereType<Map>()
+              .map(
+                (e) => QuestionModel.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList();
+        } else if (response.data is List) {
+          questions.value = (response.data as List)
+              .whereType<Map>()
+              .map(
+                (e) => QuestionModel.fromJson(Map<String, dynamic>.from(e)),
+              )
               .toList();
         }
       } else {
-        errorMessage.value = response.message ?? 'Gagal memuat soal pre-test.';
+        if ((response.statusCode == 403 || response.statusCode == 410) &&
+            response.data is Map) {
+          final rawMap = Map<String, dynamic>.from(response.data as Map);
+          final embeddedStatus = GlobalPretestStatus.maybeFromDynamic(rawMap);
+          final reason = rawMap['reason']?.toString().trim().toLowerCase() ?? '';
+          if (reason == 'already_completed' ||
+              (embeddedStatus?.hasCompletedPretest ?? false)) {
+            isPretestAlreadyCompleted.value = true;
+            applyServerPretestStatus(
+              embeddedStatus ??
+                  effectivePretestStatus.copyWith(
+                    state: 'completed',
+                    hasCompletedPretest: true,
+                    hasSubmittedPretest: true,
+                    isPretestUnlocked: false,
+                  ),
+            );
+          } else if (embeddedStatus != null) {
+            applyServerPretestStatus(embeddedStatus);
+          }
+        }
+        errorMessage.value =
+            response.message ?? 'Gagal memuat soal Pre-Test awal.';
       }
     } finally {
       _endLoading();
     }
   }
 
-  Future<void> submitPretest(int moduleId) async {
+  Future<void> submitPretest([int? moduleId]) async {
     if (answers.length < questions.length) {
       Get.snackbar(
         'Perhatian',
@@ -417,8 +667,8 @@ class EducationController extends GetxController {
     isSubmitting.value = true;
 
     final response = await ApiService.post(
-      ApiConstants.pretest(moduleId),
-      body: {'answers': answers},
+      ApiConstants.globalPretest,
+      body: {'answers': Map<String, String>.from(answers)},
     );
 
     isSubmitting.value = false;
@@ -428,20 +678,70 @@ class EducationController extends GetxController {
           ? response.data as Map<String, dynamic>
           : <String, dynamic>{};
       testResult.value = resultMap;
-      await fetchModuleDetail(moduleId);
-      refreshAllProgress(moduleId);
+
+      final embeddedStatus = GlobalPretestStatus.maybeFromDynamic(resultMap);
+      final parsedScore = resultMap['score'] is int
+          ? resultMap['score'] as int
+          : int.tryParse(resultMap['score']?.toString() ?? '');
+      applyServerPretestStatus(
+        embeddedStatus ??
+            GlobalPretestStatus(
+              state: 'completed',
+              hasCompletedPretest: true,
+              hasSubmittedPretest: true,
+              isPretestUnlocked: false,
+              score: parsedScore,
+              totalQuestions: questions.length,
+              isFromServer: true,
+            ),
+      );
+
+      final targetModuleId = (moduleId != null && moduleId > 0)
+          ? moduleId
+          : firstActiveModuleId;
+      if (targetModuleId != null && targetModuleId > 0) {
+        await fetchModuleDetail(targetModuleId);
+      }
+      refreshAllProgress(targetModuleId);
       Get.offNamed(
         Routes.EDUCATION_RESULT,
         arguments: {
           'isPretest': true,
-          'moduleId': moduleId,
+          if (targetModuleId != null && targetModuleId > 0)
+            'moduleId': targetModuleId,
           'data': resultMap,
         },
       );
     } else {
+      if (response.statusCode == 403 && response.data is Map) {
+        final rawMap = Map<String, dynamic>.from(response.data as Map);
+        final embeddedStatus = GlobalPretestStatus.maybeFromDynamic(rawMap);
+        final reason = rawMap['reason']?.toString().trim().toLowerCase() ?? '';
+        if (reason == 'already_completed' ||
+            (embeddedStatus?.hasCompletedPretest ?? false)) {
+          isPretestAlreadyCompleted.value = true;
+          applyServerPretestStatus(
+            embeddedStatus ??
+                effectivePretestStatus.copyWith(
+                  state: 'completed',
+                  hasCompletedPretest: true,
+                  hasSubmittedPretest: true,
+                  isPretestUnlocked: false,
+                ),
+          );
+          refreshAllProgress(moduleId);
+          Get.snackbar(
+            'Pre-Test Sudah Tercatat',
+            response.message ?? 'Pre-Test hanya dapat dikerjakan satu kali.',
+            backgroundColor: AppTheme.primary700,
+            colorText: Colors.white,
+          );
+          return;
+        }
+      }
       Get.snackbar(
         'Gagal Submit',
-        response.message ?? 'Terjadi kesalahan saat mengumpulkan pre-test.',
+        response.message ?? 'Terjadi kesalahan saat mengumpulkan Pre-Test.',
         backgroundColor: AppTheme.error,
         colorText: Colors.white,
       );
@@ -455,6 +755,10 @@ class EducationController extends GetxController {
     unifiedTopicQuizzes.clear();
     activeSubchapterCode.value = '';
     topicLoadWarning.value = '';
+    topicLockReason.value = ModuleLockReason.none;
+    topicLockMessage.value = '';
+    topicRequiredModuleId.value = null;
+    topicRequiredModuleNumber.value = null;
     topicQuizError.value = '';
     topicQuizAnswers.clear();
     isSubmittingTopicQuiz.value = false;
@@ -464,6 +768,64 @@ class EducationController extends GetxController {
     topicQuizResultsByTopic.clear();
     submittingQuizTopicIds.clear();
     topicQuizSubmitErrorsByTopic.clear();
+  }
+
+  bool _captureTopicLockFromForbidden(ApiResponse<dynamic> response) {
+    if (response.statusCode != 403 || response.data is! Map) return false;
+    final map = Map<String, dynamic>.from(response.data as Map);
+    final rawReason = map['lock_reason'];
+    final reqPretest = map['requires_pretest'] == true;
+    final reqPrev = map['requires_previous_module'] == true;
+    if (rawReason == null && !reqPretest && !reqPrev) return false;
+
+    final reqId = map['required_module_id'] is int
+        ? map['required_module_id'] as int
+        : int.tryParse(map['required_module_id']?.toString() ?? '');
+    final reqNum = map['required_module_number'] is int
+        ? map['required_module_number'] as int
+        : int.tryParse(map['required_module_number']?.toString() ?? '');
+    final reason = ModuleLockReason.fromRaw(
+      rawReason,
+      isLocked: true,
+      hasPretest: !reqPretest,
+      requiresPretestFlag: reqPretest,
+      requiresPreviousFlag: reqPrev,
+      requiredModuleId: reqId,
+      requiredModuleNumber: reqNum,
+    );
+
+    topicLockReason.value = reason;
+    topicRequiredModuleId.value = reqId;
+    topicRequiredModuleNumber.value = reqNum;
+    topicLockMessage.value =
+        response.message ??
+        (reason == ModuleLockReason.pretestRequired
+            ? 'Materi terkunci. Selesaikan Pre-Test awal terlebih dahulu.'
+            : 'Modul masih terkunci. Selesaikan seluruh subbab pada modul sebelumnya terlebih dahulu.');
+    if (reason == ModuleLockReason.pretestRequired) {
+      applyServerPretestStatus(
+        effectivePretestStatus.copyWith(
+          state: 'ready',
+          hasCompletedPretest: false,
+          hasSubmittedPretest: false,
+          isPretestUnlocked: true,
+        ),
+      );
+    }
+    return true;
+  }
+
+  Future<TopicVideoModel?> fetchTopicVideo(int moduleId, int topicId) async {
+    final response = await ApiService.get(
+      ApiConstants.topicVideo(moduleId, topicId),
+    );
+    if (response.success) {
+      return TopicVideoModel.maybeFromJson(response.data);
+    }
+    if (response.statusCode == 403) {
+      _captureTopicLockFromForbidden(response);
+    }
+    return null;
   }
 
   Future<void> fetchTopic(int moduleId, int topicId) =>
@@ -516,7 +878,9 @@ class EducationController extends GetxController {
           errorMessage.value = 'Format data submateri tidak sesuai.';
         }
       } else {
-        errorMessage.value = response.message ?? 'Gagal memuat submateri.';
+        if (!_captureTopicLockFromForbidden(response)) {
+          errorMessage.value = response.message ?? 'Gagal memuat submateri.';
+        }
       }
     } finally {
       _endLoading();
@@ -604,6 +968,9 @@ class EducationController extends GetxController {
             }
           }
         } else {
+          if (_captureTopicLockFromForbidden(response)) {
+            return;
+          }
           failedTopicCount++;
           firstTopicError ??= response.message ?? 'Gagal memuat bagian subbab.';
         }
@@ -661,7 +1028,7 @@ class EducationController extends GetxController {
         }
       }
 
-      if (!module.hasPretest) return;
+      if (module.isLocked || module.isLockedForPretest) return;
 
       if (module.topics.isEmpty) {
         return;
@@ -718,6 +1085,9 @@ class EducationController extends GetxController {
             }
           }
         } else {
+          if (_captureTopicLockFromForbidden(response)) {
+            return;
+          }
           failedTopicCount++;
           firstTopicError ??= response.message ?? 'Gagal memuat materi modul.';
         }
@@ -994,6 +1364,7 @@ class EducationController extends GetxController {
   Future<void> fetchGlobalPosttest() async {
     _beginLoading();
     errorMessage.value = '';
+    isPosttestAlreadyCompleted.value = false;
     answers.clear();
 
     try {
@@ -1010,6 +1381,12 @@ class EducationController extends GetxController {
       final status = effectivePosttestStatus;
       final now = nowProvider();
       final availability = status.availabilityAt(now);
+      if (availability == PosttestAvailability.completed) {
+        isPosttestAlreadyCompleted.value = true;
+        errorMessage.value =
+            'Post-Test Akhir sudah diselesaikan dan hanya dapat dikerjakan satu kali.';
+        return;
+      }
       if (availability == PosttestAvailability.lockedIncompleteModules) {
         final delayLabel = status.formatDelayLabel();
         errorMessage.value = delayLabel.isNotEmpty
@@ -1056,20 +1433,30 @@ class EducationController extends GetxController {
         if (response.statusCode == 403) {
           if (response.data is Map<String, dynamic>) {
             final rawMap = response.data as Map<String, dynamic>;
-            final statusMap = rawMap['data'] is Map<String, dynamic>
-                ? rawMap['data'] as Map<String, dynamic>
-                : rawMap;
-            if (_looksLikePosttestStatus(statusMap)) {
+            final reason =
+                rawMap['reason']?.toString().trim().toLowerCase() ?? '';
+            if (reason == 'already_completed') {
+              isPosttestAlreadyCompleted.value = true;
               await applyServerPosttestStatus(
-                GlobalPosttestStatus.fromJson(
-                  statusMap,
-                  serverTime: response.serverTime,
-                  syncedAt: nowProvider(),
-                ),
+                effectivePosttestStatus.copyWith(hasCompletedPosttest: true),
                 serverTime: response.serverTime,
               );
             } else {
-              await fetchGlobalPosttestStatus(forceRefresh: true);
+              final statusMap = rawMap['data'] is Map<String, dynamic>
+                  ? rawMap['data'] as Map<String, dynamic>
+                  : rawMap;
+              if (_looksLikePosttestStatus(statusMap)) {
+                await applyServerPosttestStatus(
+                  GlobalPosttestStatus.fromJson(
+                    statusMap,
+                    serverTime: response.serverTime,
+                    syncedAt: nowProvider(),
+                  ),
+                  serverTime: response.serverTime,
+                );
+              } else {
+                await fetchGlobalPosttestStatus(forceRefresh: true);
+              }
             }
           } else {
             await fetchGlobalPosttestStatus(forceRefresh: true);
@@ -1136,6 +1523,25 @@ class EducationController extends GetxController {
         },
       );
     } else {
+      if (response.statusCode == 403 && response.data is Map) {
+        final rawMap = Map<String, dynamic>.from(response.data as Map);
+        final reason = rawMap['reason']?.toString().trim().toLowerCase() ?? '';
+        if (reason == 'already_completed') {
+          isPosttestAlreadyCompleted.value = true;
+          await applyServerPosttestStatus(
+            effectivePosttestStatus.copyWith(hasCompletedPosttest: true),
+            serverTime: response.serverTime,
+          );
+          refreshAllProgress();
+          Get.snackbar(
+            'Post-Test Sudah Tercatat',
+            response.message ?? 'Post-Test hanya dapat dikerjakan satu kali.',
+            backgroundColor: AppTheme.primary700,
+            colorText: Colors.white,
+          );
+          return;
+        }
+      }
       Get.snackbar(
         'Gagal Submit',
         response.message ?? 'Terjadi kesalahan saat mengumpulkan post-test.',
@@ -1197,6 +1603,25 @@ class EducationController extends GetxController {
         'data': response.data,
       });
     } else {
+      if (response.statusCode == 403 && response.data is Map) {
+        final rawMap = Map<String, dynamic>.from(response.data as Map);
+        final reason = rawMap['reason']?.toString().trim().toLowerCase() ?? '';
+        if (reason == 'already_completed') {
+          isPosttestAlreadyCompleted.value = true;
+          await applyServerPosttestStatus(
+            effectivePosttestStatus.copyWith(hasCompletedPosttest: true),
+            serverTime: response.serverTime,
+          );
+          refreshAllProgress();
+          Get.snackbar(
+            'Post-Test Sudah Tercatat',
+            response.message ?? 'Post-Test hanya dapat dikerjakan satu kali.',
+            backgroundColor: AppTheme.primary700,
+            colorText: Colors.white,
+          );
+          return;
+        }
+      }
       Get.snackbar(
         'Gagal Submit',
         response.message ?? 'Terjadi kesalahan saat mengumpulkan post-test.',

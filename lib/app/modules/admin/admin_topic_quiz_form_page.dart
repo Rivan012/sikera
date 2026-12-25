@@ -51,7 +51,8 @@ class AdminTopicQuizFormPage extends StatefulWidget {
 }
 
 class _AdminTopicQuizFormPageState extends State<AdminTopicQuizFormPage> {
-  static const List<String> _optionLabels = ['A', 'B', 'C', 'D', 'E'];
+  static const List<String> _optionLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
+  static const int _maxQuestions = 10;
 
   final _formKey = GlobalKey<FormState>();
   late final AdminAssessmentController controller;
@@ -105,6 +106,7 @@ class _AdminTopicQuizFormPageState extends State<AdminTopicQuizFormPage> {
   }
 
   void _addQuestion() {
+    if (_questions.length >= _maxQuestions) return;
     setState(() {
       _questions.add(_EditableQuizQuestion());
     });
@@ -318,17 +320,20 @@ class _AdminTopicQuizFormPageState extends State<AdminTopicQuizFormPage> {
                                 ),
                               ],
                               const SizedBox(height: 16),
-                              OutlinedButton.icon(
-                                key: const ValueKey(
-                                  'topic-quiz-add-question-btn',
+                              if (_questions.length < _maxQuestions)
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'topic-quiz-add-question-btn',
+                                  ),
+                                  onPressed: isSaving ? null : _addQuestion,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(48),
+                                  ),
+                                  icon: const Icon(Icons.add_rounded, size: 20),
+                                  label: Text(
+                                    'Tambah Pertanyaan (${_questions.length}/$_maxQuestions)',
+                                  ),
                                 ),
-                                onPressed: isSaving ? null : _addQuestion,
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                ),
-                                icon: const Icon(Icons.add_rounded, size: 20),
-                                label: const Text('Tambah Pertanyaan'),
-                              ),
                             ],
                           ),
                         ),

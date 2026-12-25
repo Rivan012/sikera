@@ -14,18 +14,25 @@ class AdminQuestionFormPage extends StatefulWidget {
 }
 
 class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
-  static const List<String> _optionLabels = ['A', 'B', 'C', 'D', 'E'];
+  static final List<String> _alphabetLabels = List.generate(
+    26,
+    (i) => String.fromCharCode(65 + i),
+  );
 
   final _formKey = GlobalKey<FormState>();
   late final AdminAssessmentController controller;
   late final AssessmentKind kind;
   AdminQuestionModel? editingQuestion;
 
-  int? _selectedModuleId;
+  String _answerFormat = 'multiple_choice';
   late final TextEditingController _questionController;
+  late final TextEditingController _explanationController;
   final List<TextEditingController> _optionControllers = [];
+  final List<TextEditingController> _pointsControllers = [];
   String _correctAnswer = 'A';
   String? _correctAnswerError;
+
+  List<String> get _activeLabels => _alphabetLabels;
 
   @override
   void initState() {
@@ -42,56 +49,111 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
         ? args['question'] as AdminQuestionModel
         : null;
 
-    _selectedModuleId =
-        args['moduleId'] as int? ??
-        editingQuestion?.moduleId ??
-        controller.selectedModule?.id;
+    _answerFormat = editingQuestion?.answerFormat == 'likert'
+        ? 'likert'
+        : 'multiple_choice';
 
     _questionController = TextEditingController(
       text: editingQuestion?.questionText ?? '',
     );
+    _explanationController = TextEditingController(
+      text: editingQuestion?.explanation ?? '',
+    );
 
     final initialOptions = editingQuestion?.options ?? const [];
     if (initialOptions.length >= 2) {
-      for (final opt in initialOptions) {
+      for (var i = 0; i < initialOptions.length; i++) {
+        final opt = initialOptions[i];
         _optionControllers.add(TextEditingController(text: opt.text));
+        final defaultPts = initialOptions.length - i;
+        _pointsControllers.add(
+          TextEditingController(text: (opt.points ?? defaultPts).toString()),
+        );
       }
       _correctAnswer = editingQuestion!.correctAnswer.isNotEmpty
           ? editingQuestion!.correctAnswer.toUpperCase()
-          : _optionLabels.first;
+          : _activeLabels.first;
+    } else if (_answerFormat == 'likert') {
+      for (final opt in AdminQuestionModel.defaultAdminLikertOptions()) {
+        _optionControllers.add(TextEditingController(text: opt.text));
+        _pointsControllers.add(
+          TextEditingController(text: (opt.points ?? 1).toString()),
+        );
+      }
+      _correctAnswer = '';
     } else {
       for (var i = 0; i < 4; i++) {
         _optionControllers.add(TextEditingController());
+        _pointsControllers.add(TextEditingController(text: '${4 - i}'));
       }
       _correctAnswer = 'A';
     }
   }
 
+  void _switchFormat(String nextFormat) {
+    if (_answerFormat == nextFormat) return;
+    setState(() {
+      _answerFormat = nextFormat;
+      _correctAnswerError = null;
+      for (final c in _optionControllers) {
+        c.dispose();
+      }
+      for (final c in _pointsControllers) {
+        c.dispose();
+      }
+      _optionControllers.clear();
+      _pointsControllers.clear();
+      if (nextFormat == 'likert') {
+        for (final opt in AdminQuestionModel.defaultAdminLikertOptions()) {
+          _optionControllers.add(TextEditingController(text: opt.text));
+          _pointsControllers.add(
+            TextEditingController(text: (opt.points ?? 1).toString()),
+          );
+        }
+        _correctAnswer = '';
+      } else {
+        for (var i = 0; i < 4; i++) {
+          _optionControllers.add(TextEditingController());
+          _pointsControllers.add(TextEditingController(text: '${4 - i}'));
+        }
+        _correctAnswer = 'A';
+      }
+    });
+  }
+
   @override
   void dispose() {
     _questionController.dispose();
+    _explanationController.dispose();
     for (final c in _optionControllers) {
+      c.dispose();
+    }
+    for (final c in _pointsControllers) {
       c.dispose();
     }
     super.dispose();
   }
 
   void _addOption() {
-    if (_optionControllers.length >= _optionLabels.length) return;
+    if (_optionControllers.length >= _activeLabels.length) return;
     setState(() {
       _optionControllers.add(TextEditingController());
+      _pointsControllers.add(TextEditingController(text: '1'));
     });
   }
 
   void _removeOption(int index) {
     if (_optionControllers.length <= 2) return;
     setState(() {
-      final removedLabel = _optionLabels[index];
+      final removedLabel = _activeLabels[index];
       _optionControllers[index].dispose();
+      _pointsControllers[index].dispose();
       _optionControllers.removeAt(index);
-      final validLabels = _optionLabels.take(_optionControllers.length).toList();
-      if (!validLabels.contains(_correctAnswer) ||
-          _correctAnswer == removedLabel) {
+      _pointsControllers.removeAt(index);
+      final validLabels = _activeLabels.take(_optionControllers.length).toList();
+      if (_answerFormat != 'likert' &&
+          (!validLabels.contains(_correctAnswer) ||
+              _correctAnswer == removedLabel)) {
         _correctAnswer = validLabels.first;
       }
     });
@@ -102,8 +164,8 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
     setState(() => _correctAnswerError = null);
 
     final validForm = _formKey.currentState?.validate() ?? false;
-    final validLabels = _optionLabels.take(_optionControllers.length).toList();
-    if (!validLabels.contains(_correctAnswer)) {
+    final validLabels = _activeLabels.take(_optionControllers.length).toList();
+    if (_answerFormat != 'likert' && !validLabels.contains(_correctAnswer)) {
       setState(() {
         _correctAnswerError = 'Pilih satu kunci jawaban yang benar.';
       });
@@ -113,21 +175,28 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
 
     final options = <QuestionOption>[];
     for (var i = 0; i < _optionControllers.length; i++) {
+      final pts = _answerFormat == 'likert'
+          ? int.tryParse(_pointsControllers[i].text.trim())
+          : null;
       options.add(
         QuestionOption(
-          label: _optionLabels[i],
+          label: _activeLabels[i],
           text: _optionControllers[i].text.trim(),
+          points: pts,
         ),
       );
     }
 
     final saved = await controller.saveQuestion(
       kind: kind,
-      moduleId: kind == AssessmentKind.pretest ? _selectedModuleId : null,
       editingId: editingQuestion?.id,
+      answerFormat: _answerFormat,
       questionText: _questionController.text.trim(),
       options: options,
-      correctAnswer: _correctAnswer,
+      correctAnswer: _answerFormat == 'likert' ? '' : _correctAnswer,
+      explanation: _explanationController.text.trim().isEmpty
+          ? null
+          : _explanationController.text.trim(),
     );
 
     if (saved && mounted) {
@@ -162,7 +231,7 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
     return Obx(() {
       final isSaving = controller.isSaving.value;
       final apiError = controller.formErrorMessage.value;
-      final modules = controller.modules;
+      final isLikert = _answerFormat == 'likert';
 
       return PopScope(
         canPop: !isSaving,
@@ -210,50 +279,42 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                   ),
                                 ),
                               ],
-                              if (kind == AssessmentKind.pretest) ...[
-                                Text(
-                                  'Modul Pre-Test',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: headingColor,
-                                  ),
+                              Text(
+                                'Format Jawaban',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: headingColor,
                                 ),
-                                const SizedBox(height: 8),
-                                DropdownButtonFormField<int>(
-                                  key: const ValueKey('form-module-dropdown'),
-                                  initialValue:
-                                      modules.any(
-                                            (m) => m.id == _selectedModuleId,
-                                          )
-                                          ? _selectedModuleId
-                                          : null,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Pilih modul untuk Pre-Test',
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    key: const ValueKey(
+                                      'form-format-multiple_choice',
+                                    ),
+                                    label: const Text('Pilihan Ganda'),
+                                    selected: !isLikert,
+                                    onSelected: isSaving
+                                        ? null
+                                        : (_) => _switchFormat(
+                                            'multiple_choice',
+                                          ),
                                   ),
-                                  items: modules
-                                      .map(
-                                        (m) => DropdownMenuItem<int>(
-                                          value: m.id,
-                                          child: Text(
-                                            'Modul ${m.moduleNumber}: ${m.title}',
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: isSaving
-                                      ? null
-                                      : (value) => setState(
-                                            () => _selectedModuleId = value,
-                                          ),
-                                  validator: (value) => value == null
-                                      ? 'Pilih modul terlebih dahulu.'
-                                      : null,
-                                ),
-                                const SizedBox(height: 18),
-                              ],
+                                  ChoiceChip(
+                                    key: const ValueKey('form-format-likert'),
+                                    label: const Text('Skala Likert'),
+                                    selected: isLikert,
+                                    onSelected: isSaving
+                                        ? null
+                                        : (_) => _switchFormat('likert'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
                               Text(
                                 'Pertanyaan',
                                 style: TextStyle(
@@ -262,13 +323,13 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                   color: headingColor,
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               TextFormField(
                                 key: const ValueKey('form-question-input'),
                                 controller: _questionController,
                                 enabled: !isSaving,
-                                minLines: 3,
-                                maxLines: 6,
+                                minLines: 2,
+                                maxLines: 5,
                                 decoration: const InputDecoration(
                                   hintText:
                                       'Tulis pertanyaan secara jelas dan mudah dipahami mahasiswa',
@@ -280,7 +341,7 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                   return null;
                                 },
                               ),
-                              const SizedBox(height: 20),
+                              const SizedBox(height: 14),
                               Wrap(
                                 alignment: WrapAlignment.spaceBetween,
                                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -288,7 +349,9 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                 runSpacing: 6,
                                 children: [
                                   Text(
-                                    'Pilihan Jawaban & Kunci',
+                                    isLikert
+                                        ? 'Skala Pilihan Likert & Bobot Poin'
+                                        : 'Pilihan Jawaban & Kunci (A sampai Z)',
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -296,7 +359,7 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                     ),
                                   ),
                                   if (_optionControllers.length <
-                                      _optionLabels.length)
+                                      _activeLabels.length)
                                     TextButton.icon(
                                       onPressed: isSaving ? null : _addOption,
                                       icon: const Icon(
@@ -309,7 +372,9 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Pilih huruf jawaban yang benar pada tombol pilihan di sebelah kiri.',
+                                isLikert
+                                    ? 'Tentukan label pernyataan dan bobot poin untuk setiap tingkat skala. Item Likert tidak membutuhkan kunci jawaban.'
+                                    : 'Pilih huruf jawaban yang benar pada tombol pilihan di sebelah kiri.',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: secondaryColor,
@@ -319,7 +384,9 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                               RadioGroup<String>(
                                 groupValue: _correctAnswer,
                                 onChanged: (value) {
-                                  if (value != null && !isSaving) {
+                                  if (!isLikert &&
+                                      value != null &&
+                                      !isSaving) {
                                     setState(() {
                                       _correctAnswer = value;
                                       _correctAnswerError = null;
@@ -341,51 +408,83 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Tooltip(
-                                              message:
-                                                  'Tandai ${_optionLabels[i]} sebagai kunci jawaban',
-                                              child: SizedBox(
-                                                width: 44,
-                                                height: 48,
-                                                child: Radio<String>(
-                                                  key: ValueKey(
-                                                    'form-correct-${_optionLabels[i]}',
+                                            if (!isLikert) ...[
+                                              Tooltip(
+                                                message:
+                                                    'Tandai ${_activeLabels[i]} sebagai kunci jawaban',
+                                                child: SizedBox(
+                                                  width: 44,
+                                                  height: 48,
+                                                  child: Radio<String>(
+                                                    key: ValueKey(
+                                                      'form-correct-${_activeLabels[i]}',
+                                                    ),
+                                                    value: _activeLabels[i],
+                                                    enabled: !isSaving,
                                                   ),
-                                                  value: _optionLabels[i],
-                                                  enabled: !isSaving,
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 4),
+                                              const SizedBox(width: 4),
+                                            ],
                                             Expanded(
                                               child: TextFormField(
                                                 key: ValueKey(
-                                                  'form-option-${_optionLabels[i]}',
+                                                  'form-option-${_activeLabels[i]}',
                                                 ),
                                                 controller:
                                                     _optionControllers[i],
                                                 enabled: !isSaving,
                                                 decoration: InputDecoration(
                                                   labelText:
-                                                      'Pilihan ${_optionLabels[i]}',
+                                                      'Pilihan ${_activeLabels[i]}',
                                                   hintText:
-                                                      'Masukkan teks pilihan ${_optionLabels[i]}',
+                                                      'Masukkan teks pilihan ${_activeLabels[i]}',
                                                 ),
                                                 validator: (value) {
                                                   if (value == null ||
                                                       value.trim().isEmpty) {
-                                                    return 'Pilihan ${_optionLabels[i]} wajib diisi.';
+                                                    return 'Pilihan ${_activeLabels[i]} wajib diisi.';
                                                   }
                                                   return null;
                                                 },
                                               ),
                                             ),
+                                            if (isLikert) ...[
+                                              const SizedBox(width: 8),
+                                              SizedBox(
+                                                width: 78,
+                                                child: TextFormField(
+                                                  key: ValueKey(
+                                                    'form-points-${_activeLabels[i]}',
+                                                  ),
+                                                  controller:
+                                                      _pointsControllers[i],
+                                                  enabled: !isSaving,
+                                                  keyboardType:
+                                                      TextInputType.number,
+                                                  decoration:
+                                                      const InputDecoration(
+                                                        labelText: 'Poin',
+                                                      ),
+                                                  validator: (v) {
+                                                    if (!isLikert) return null;
+                                                    final n = int.tryParse(
+                                                      v?.trim() ?? '',
+                                                    );
+                                                    if (n == null || n < 0) {
+                                                      return 'Angka';
+                                                    }
+                                                    return null;
+                                                  },
+                                                ),
+                                              ),
+                                            ],
                                             if (_optionControllers.length >
                                                 2) ...[
                                               const SizedBox(width: 4),
                                               IconButton(
                                                 tooltip:
-                                                    'Hapus pilihan ${_optionLabels[i]}',
+                                                    'Hapus pilihan ${_activeLabels[i]}',
                                                 onPressed: isSaving
                                                     ? null
                                                     : () => _removeOption(i),
@@ -420,26 +519,49 @@ class _AdminQuestionFormPageState extends State<AdminQuestionFormPage> {
                                     ),
                                   ),
                                 ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppTheme.elevatedSurfaceDark
-                                      : AppTheme.pocketSurfaceLight,
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusMd,
+                              if (!isLikert) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? AppTheme.elevatedSurfaceDark
+                                        : AppTheme.pocketSurfaceLight,
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusMd,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Kunci jawaban terpilih: $_correctAnswer',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: headingColor,
+                                    ),
                                   ),
                                 ),
-                                child: Text(
-                                  'Kunci jawaban terpilih: $_correctAnswer',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: headingColor,
-                                  ),
+                                const SizedBox(height: 16),
+                              ],
+                              Text(
+                                'Penjelasan (Opsional)',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: headingColor,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                key: const ValueKey('form-explanation-input'),
+                                controller: _explanationController,
+                                enabled: !isSaving,
+                                minLines: 2,
+                                maxLines: 4,
+                                decoration: const InputDecoration(
+                                  hintText:
+                                      'Catatan atau pembahasan ilmiah untuk lembar jawaban evaluasi',
                                 ),
                               ),
                             ],

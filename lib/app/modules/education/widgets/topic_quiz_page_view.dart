@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/completion_flip_card.dart';
 import '../../../data/models/module_model.dart';
 
 /// Embedded quiz page rendered inside [TopicFlipbook] or topic learning views.
@@ -373,49 +374,57 @@ class TopicQuizPageView extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: passedAll ? successBg : infoBg,
-              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-              border: Border.all(
-                color: (passedAll ? successColor : infoColor).withValues(
-                  alpha: 0.45,
-                ),
-              ),
+          child: CompletionFlipCard(
+            key: ValueKey('topic-quiz-result-flip-${quiz.id}'),
+            frontIcon: Icons.quiz_rounded,
+            frontEyebrow: titleLabel,
+            frontTitle: 'Kuis Selesai!',
+            frontSubtitle: 'Membuka hasil nilaimu...',
+            frontImageAsset: 'assets/banner/quiz_flipcard_cover.jpg',
+            accentColor: passedAll ? successColor : infoColor,
+            backSurfaceColor: passedAll ? successBg : infoBg,
+            backBorderColor: (passedAll ? successColor : infoColor).withValues(
+              alpha: 0.45,
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.all(18),
+            backChild: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  passedAll
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.info_outline_rounded,
-                  size: 22,
-                  color: passedAll ? successColor : infoColor,
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: (passedAll ? successColor : infoColor).withValues(
+                      alpha: 0.16,
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    passedAll
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.info_outline_rounded,
+                    size: 26,
+                    color: passedAll ? successColor : infoColor,
+                  ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Skor: ${result.score}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: headingColor,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${result.correctAnswers} dari ${result.totalQuestions} jawaban benar',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: secondaryColor,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 10),
+                Text(
+                  'Skor: ${result.score}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: headingColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${result.correctAnswers} dari ${result.totalQuestions} jawaban benar',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: secondaryColor,
                   ),
                 ),
               ],

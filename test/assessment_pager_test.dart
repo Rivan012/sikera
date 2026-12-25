@@ -24,13 +24,14 @@ class _Controller extends EducationController {
   void onInit() {}
 
   @override
-  Future<void> fetchPretest(int moduleId) async => retried = 'pre';
+  Future<void> fetchPretest([int? moduleId]) async => retried = 'pre';
 
   @override
   Future<void> fetchPosttest(int moduleId) async => retried = 'post';
 
   @override
-  Future<void> submitPretest(int moduleId) async => _submit('pre', moduleId);
+  Future<void> submitPretest([int? moduleId]) async =>
+      _submit('pre', moduleId ?? 0);
 
   @override
   Future<void> submitPosttest(int moduleId) async => _submit('post', moduleId);

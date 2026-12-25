@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/completion_flip_card.dart';
@@ -203,6 +204,7 @@ class _PeriodPageState extends State<PeriodPage>
             frontEyebrow: 'Catat Haid',
             frontTitle: 'Catatan Tersimpan!',
             frontSubtitle: 'Membuka ringkasan siklusmu...',
+            frontImageAsset: 'assets/banner/period_flipcard_cover.png',
             accentColor: successColor,
             backSurfaceColor: isDark
                 ? const Color(0xFF0E2B2A)
@@ -281,7 +283,12 @@ class _PeriodPageState extends State<PeriodPage>
                     children: [
                       if (savedRecord.startDate.isNotEmpty)
                         Text(
-                          'Mulai: ${savedRecord.startDate}',
+                          'Mulai: ${() {
+                            final parsed = DateTime.tryParse(savedRecord.startDate.trim());
+                            return parsed == null
+                                ? savedRecord.startDate
+                                : DateFormat('d MMM yyyy').format(parsed.toLocal());
+                          }()}',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,

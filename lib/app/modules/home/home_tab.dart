@@ -56,11 +56,25 @@ class HomeTab extends GetView<HomeController> {
   }
 
   void _openModule(DashboardModuleModel? module) {
+    if (module == null) {
+      Get.toNamed(
+        Routes.EDUCATION_MODULE_LIST,
+      )?.then((_) => controller.fetchDashboard(forceRefresh: true));
+      return;
+    }
+    if (!module.isTopicsCompleted && module.isLockedForPretest) {
+      if (Get.isRegistered<EducationController>()) {
+        Get.find<EducationController>().fetchPretest(module.id);
+      }
+      Get.toNamed(
+        Routes.EDUCATION_PRETEST,
+        arguments: module.id,
+      )?.then((_) => controller.fetchDashboard(forceRefresh: true));
+      return;
+    }
     Get.toNamed(
-      module == null
-          ? Routes.EDUCATION_MODULE_LIST
-          : Routes.EDUCATION_MODULE_DETAIL,
-      arguments: module?.id,
+      Routes.EDUCATION_MODULE_DETAIL,
+      arguments: module.id,
     )?.then((_) => controller.fetchDashboard(forceRefresh: true));
   }
 
@@ -473,9 +487,15 @@ class HomeTab extends GetView<HomeController> {
           ...results.map(
             (module) => _ServiceLink(
               title: module.title,
-              subtitle:
-                  '${module.completedTopics}/${module.totalTopics} submateri selesai',
-              icon: Icons.menu_book_outlined,
+              subtitle: !module.isTopicsCompleted && module.isLockedForPretest
+                  ? 'Terkunci · Selesaikan Pre-Test Awal terlebih dahulu'
+                  : !module.isTopicsCompleted &&
+                        module.isLockedForPreviousModule
+                  ? 'Terkunci · Selesaikan Modul ${module.effectiveRequiredModuleNumber} terlebih dahulu'
+                  : '${module.completedTopics}/${module.totalTopics} submateri selesai',
+              icon: !module.isTopicsCompleted && module.isLocked
+                  ? Icons.lock_outline_rounded
+                  : Icons.menu_book_outlined,
               onTap: () => _openModule(module),
             ),
           ),
@@ -550,6 +570,9 @@ class _LearningModulesState extends State<_LearningModules> {
 
   DashboardModuleModel? _resolveSelected(List<DashboardModuleModel> modules) {
     return modules.firstWhereOrNull((m) => m.id == _selectedId) ??
+        modules.firstWhereOrNull(
+          (m) => !m.isLocked && !m.isEmptyModule && !m.isTopicsCompleted,
+        ) ??
         modules.firstWhereOrNull((m) => m.progressPercentage < 100) ??
         modules.firstOrNull;
   }
@@ -800,14 +823,30 @@ class _LearningModulesState extends State<_LearningModules> {
     required DashboardModuleModel module,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final completed = module.progressPercentage == 100;
-    final started = module.progressPercentage > 0;
+    final completed = !module.isEmptyModule && module.isTopicsCompleted;
+    final lockedPretest = !completed && module.isLockedForPretest;
+    final lockedPrevious = !completed && module.isLockedForPreviousModule;
+    final isLocked = lockedPretest || lockedPrevious;
+    final started = !completed && !isLocked && module.progressPercentage > 0;
+    final reqNum = module.effectiveRequiredModuleNumber;
     final secondaryText = isDark
         ? AppTheme.textSecondaryDark
         : AppTheme.textSecondaryLight;
     final primaryText = isDark ? AppTheme.textPrimaryDark : AppTheme.primary900;
+    final lockStatusColor = lockedPretest
+        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E))
+        : (isDark ? AppTheme.textMutedDark : AppTheme.textMutedLight);
     final trackColor = isDark ? AppTheme.borderDark : AppTheme.primary50;
     final progressColor = isDark ? AppTheme.primary500 : AppTheme.primary700;
+    final String ctaLabel = completed
+        ? 'Baca Ulang Materi'
+        : lockedPretest
+        ? 'Mulai Pre-Test Awal'
+        : lockedPrevious
+        ? 'Terkunci (Selesaikan Modul $reqNum)'
+        : !started
+        ? 'Mulai Belajar'
+        : 'Lanjutkan Belajar';
 
     return Semantics(
       key: ValueKey<int>(module.id),
@@ -839,6 +878,31 @@ class _LearningModulesState extends State<_LearningModules> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (isLocked) ...[
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.lock_outline_rounded,
+                            size: 15,
+                            color: lockStatusColor,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              lockedPretest
+                                  ? 'Selesaikan Pre-Test Awal 1x terlebih dahulu'
+                                  : 'Terkunci · Selesaikan Modul $reqNum terlebih dahulu',
+                              style: TextStyle(
+                                color: lockStatusColor,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                    ],
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       spacing: 12,
@@ -876,11 +940,7 @@ class _LearningModulesState extends State<_LearningModules> {
                       key: const ValueKey('learning-banner'),
                       onPressed: () => widget.onOpen(module),
                       child: Text(
-                        completed
-                            ? 'Baca Ulang Materi'
-                            : !started
-                            ? 'Mulai Belajar'
-                            : 'Lanjutkan Belajar',
+                        ctaLabel,
                         textAlign: TextAlign.center,
                       ),
                     ),

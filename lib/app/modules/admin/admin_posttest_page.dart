@@ -7,11 +7,17 @@ import '../../data/models/module_model.dart';
 import '../../routes/app_pages.dart';
 import 'admin_assessment_controller.dart';
 import 'widgets/admin_question_card.dart';
+import 'widgets/admin_ui_components.dart';
 
 class AdminPosttestPage extends StatefulWidget {
-  const AdminPosttestPage({super.key, this.standalone = false});
+  const AdminPosttestPage({
+    super.key,
+    this.standalone = false,
+    this.onOpenDrawer,
+  });
 
   final bool standalone;
+  final VoidCallback? onOpenDrawer;
 
   @override
   State<AdminPosttestPage> createState() => _AdminPosttestPageState();
@@ -41,6 +47,24 @@ class _AdminPosttestPageState extends State<AdminPosttestPage> {
         'kind': AssessmentKind.posttest,
         'question': question,
       },
+    );
+  }
+
+  void _openImportDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => AdminExcelImportDialog(
+        title: 'Impor Bank Soal Post-Test',
+        subtitle:
+            'Unggah berkas Excel (.xlsx, maks. 10 MB) sesuai template Post-Test SIKERA.',
+        maxMb: 10,
+        allowLegacyXls: false,
+        onImport: (file, overwrite) => controller.importQuestionsExcel(
+          AssessmentKind.posttest,
+          file: file,
+          overwrite: overwrite,
+        ),
+      ),
     );
   }
 
@@ -88,6 +112,31 @@ class _AdminPosttestPageState extends State<AdminPosttestPage> {
       appBar: AppBar(
         title: const Text('Kelola Post-Test'),
         automaticallyImplyLeading: widget.standalone,
+        leading: widget.standalone
+            ? null
+            : (widget.onOpenDrawer != null
+                  ? AdminShellMenuButton(onPressed: widget.onOpenDrawer)
+                  : null),
+        leadingWidth: widget.standalone || widget.onOpenDrawer == null
+            ? null
+            : 100,
+        actions: [
+          IconButton(
+            key: const ValueKey('posttest-template-btn'),
+            tooltip: 'Unduh template Excel Post-Test',
+            onPressed: () =>
+                controller.downloadQuestionTemplate(AssessmentKind.posttest),
+            style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+            icon: const Icon(Icons.download_outlined),
+          ),
+          IconButton(
+            key: const ValueKey('posttest-import-btn'),
+            tooltip: 'Impor soal Post-Test via Excel',
+            onPressed: _openImportDialog,
+            style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+            icon: const Icon(Icons.upload_file_outlined),
+          ),
+        ],
       ),
       body: Obx(() {
         final questions = controller.posttestQuestions;

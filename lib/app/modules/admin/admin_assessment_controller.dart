@@ -1,26 +1,28 @@
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/admin_assessment_model.dart';
+import '../../data/models/admin_module_model.dart';
 import '../../data/models/dashboard_model.dart';
 import '../../data/models/module_model.dart';
+import 'services/admin_file_helper.dart';
+import 'widgets/admin_ui_components.dart';
 
 class AdminAssessmentController extends GetxController {
-  // Modules for Pre-Test management (per module)
+  // Modules for Topic Quiz selection
   final modules = <DashboardModuleModel>[].obs;
   final isLoadingModules = false.obs;
   final modulesError = ''.obs;
   final selectedModuleId = RxnInt();
 
-  // Pre-Test questions (per selected module)
+  // Pre-Test questions (general bank)
   final pretestQuestions = <AdminQuestionModel>[].obs;
   final isLoadingPretests = false.obs;
   final pretestError = ''.obs;
 
-  // Post-Test questions (separate / global)
+  // Post-Test questions (general bank)
   final posttestQuestions = <AdminQuestionModel>[].obs;
   final isLoadingPosttests = false.obs;
   final posttestError = ''.obs;
@@ -29,8 +31,10 @@ class AdminAssessmentController extends GetxController {
     days: GlobalPosttestStatus.requiredDelayDays,
   ).obs;
 
-  // Mutation states
+  // Mutation, template, and import states
   final isSaving = false.obs;
+  final isDownloadingTemplate = false.obs;
+  final isImportingExcel = false.obs;
   final formErrorMessage = ''.obs;
   final deletingQuestionId = RxnInt();
 
@@ -67,12 +71,7 @@ class AdminAssessmentController extends GetxController {
   }
 
   Future<void> loadPretestTab({bool forceRefresh = false}) async {
-    await fetchModules(forceRefresh: forceRefresh);
-    final activeId = selectedModule?.id;
-    if (activeId != null) {
-      selectedModuleId.value = activeId;
-      await fetchPretestQuestions(activeId, forceRefresh: forceRefresh);
-    }
+    await fetchPretestQuestions(forceRefresh: forceRefresh);
   }
 
   Future<void> fetchModules({bool forceRefresh = false}) async {
@@ -82,16 +81,22 @@ class AdminAssessmentController extends GetxController {
     }
     modulesError.value = '';
 
-    final response = await ApiService.get(ApiConstants.modules);
+    var response = await ApiService.get(ApiConstants.adminModules);
+    if (!response.success && response.statusCode == 404) {
+      response = await ApiService.get(ApiConstants.modules);
+    }
 
     isLoadingModules.value = false;
 
     if (response.success && response.data != null) {
-      final rawList = _extractList(response.data, preferredKeys: ['modules', 'data']);
+      final rawList = _extractList(
+        response.data,
+        preferredKeys: ['modules', 'data'],
+      );
       if (rawList != null) {
         modules.value = rawList
-            .whereType<Map<String, dynamic>>()
-            .map(DashboardModuleModel.fromJson)
+            .whereType<Map>()
+            .map((e) => DashboardModuleModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
         if (modules.isNotEmpty &&
             (selectedModuleId.value == null ||
@@ -102,53 +107,51 @@ class AdminAssessmentController extends GetxController {
     } else {
       if (modules.isEmpty) {
         modulesError.value =
-            response.message ?? 'Gagal memuat daftar modul untuk Pre-Test.';
+            response.message ?? 'Gagal memuat daftar modul.';
       }
     }
   }
 
   Future<void> selectModule(int moduleId) async {
-    if (selectedModuleId.value == moduleId &&
-        pretestQuestions.isNotEmpty &&
-        pretestError.value.isEmpty) {
-      return;
-    }
     selectedModuleId.value = moduleId;
-    await fetchPretestQuestions(moduleId, forceRefresh: true);
+    await fetchPretestQuestions(forceRefresh: true);
   }
 
-  Future<void> fetchPretestQuestions(
-    int moduleId, {
+  Future<void> fetchPretestQuestions({
+    int? moduleId,
     bool forceRefresh = false,
   }) async {
+    if (pretestQuestions.isNotEmpty && !forceRefresh) {
+      return;
+    }
     isLoadingPretests.value = true;
     pretestError.value = '';
 
-    final response = await ApiService.get(
-      ApiConstants.adminModulePretests(moduleId),
-    );
+    var response = await ApiService.get(ApiConstants.adminPretests);
+    if (!response.success && response.statusCode == 404) {
+      response = await ApiService.get(ApiConstants.adminPretestsLegacy);
+    }
 
     isLoadingPretests.value = false;
 
     if (response.success && response.data != null) {
       final rawList = _extractList(
         response.data,
-        preferredKeys: ['questions', 'pretests', 'data'],
+        preferredKeys: ['questions', 'pretest_questions', 'pretests', 'data'],
       );
       pretestQuestions.value = (rawList ?? const [])
-          .whereType<Map<String, dynamic>>()
+          .whereType<Map>()
           .map(
             (item) => AdminQuestionModel.fromJson(
-              item,
+              Map<String, dynamic>.from(item),
               defaultKind: AssessmentKind.pretest,
-              fallbackModuleId: moduleId,
             ),
           )
           .toList();
     } else {
       pretestQuestions.clear();
       pretestError.value =
-          response.message ?? 'Gagal memuat daftar soal Pre-Test modul.';
+          response.message ?? 'Gagal memuat daftar soal Pre-Test awal.';
     }
   }
 
@@ -158,13 +161,16 @@ class AdminAssessmentController extends GetxController {
     }
     posttestError.value = '';
 
-    final response = await ApiService.get(ApiConstants.adminPosttests);
+    var response = await ApiService.get(ApiConstants.adminPosttests);
+    if (!response.success && response.statusCode == 404) {
+      response = await ApiService.get(ApiConstants.adminPosttestsLegacy);
+    }
 
     isLoadingPosttests.value = false;
 
     if (response.success && response.data != null) {
-      if (response.data is Map<String, dynamic>) {
-        final map = response.data as Map<String, dynamic>;
+      if (response.data is Map) {
+        final map = Map<String, dynamic>.from(response.data as Map);
         final parsedDuration = GlobalPosttestStatus.parseDelayDuration(map);
         if (parsedDuration != null) {
           posttestDelayDuration.value = parsedDuration;
@@ -174,13 +180,18 @@ class AdminAssessmentController extends GetxController {
 
       final rawList = _extractList(
         response.data,
-        preferredKeys: ['questions', 'posttests', 'data'],
+        preferredKeys: [
+          'questions',
+          'posttest_questions',
+          'posttests',
+          'data',
+        ],
       );
       posttestQuestions.value = (rawList ?? const [])
-          .whereType<Map<String, dynamic>>()
+          .whereType<Map>()
           .map(
             (item) => AdminQuestionModel.fromJson(
-              item,
+              Map<String, dynamic>.from(item),
               defaultKind: AssessmentKind.posttest,
             ),
           )
@@ -196,56 +207,85 @@ class AdminAssessmentController extends GetxController {
     required AssessmentKind kind,
     int? moduleId,
     int? editingId,
+    String answerFormat = 'multiple_choice',
     required String questionText,
     required List<QuestionOption> options,
     required String correctAnswer,
+    String? explanation,
   }) async {
     if (isSaving.value) return false;
-    if (kind == AssessmentKind.pretest && (moduleId == null || moduleId <= 0)) {
-      formErrorMessage.value = 'Pilih modul untuk soal Pre-Test.';
-      return false;
-    }
 
     isSaving.value = true;
     formErrorMessage.value = '';
 
     final model = AdminQuestionModel(
       id: editingId ?? 0,
-      moduleId: kind == AssessmentKind.pretest ? moduleId : null,
       kind: kind,
+      answerFormat: answerFormat,
       questionText: questionText.trim(),
       options: options,
       correctAnswer: correctAnswer.trim().toUpperCase(),
+      explanation: explanation?.trim(),
     );
 
     final payload = model.toPayload();
-    final ApiResponse<dynamic> response;
+    ApiResponse<dynamic> response;
 
     if (kind == AssessmentKind.pretest) {
-      response = editingId == null
-          ? await ApiService.post(
-              ApiConstants.adminModulePretests(moduleId!),
-              body: payload,
-            )
-          : await ApiService.put(
-              ApiConstants.adminModulePretestItem(moduleId!, editingId),
-              body: payload,
-            );
+      if (editingId == null) {
+        response = await ApiService.post(
+          ApiConstants.adminPretests,
+          body: payload,
+        );
+        if (!response.success && response.statusCode == 404) {
+          response = await ApiService.post(
+            ApiConstants.adminPretestsLegacy,
+            body: payload,
+          );
+        }
+      } else {
+        response = await ApiService.put(
+          ApiConstants.adminPretestItem(editingId),
+          body: payload,
+        );
+        if (!response.success && response.statusCode == 404) {
+          response = await ApiService.put(
+            ApiConstants.adminPretestItemLegacy(editingId),
+            body: payload,
+          );
+        }
+      }
     } else {
-      response = editingId == null
-          ? await ApiService.post(ApiConstants.adminPosttests, body: payload)
-          : await ApiService.put(
-              ApiConstants.adminPosttestItem(editingId),
-              body: payload,
-            );
+      if (editingId == null) {
+        response = await ApiService.post(
+          ApiConstants.adminPosttests,
+          body: payload,
+        );
+        if (!response.success && response.statusCode == 404) {
+          response = await ApiService.post(
+            ApiConstants.adminPosttestsLegacy,
+            body: payload,
+          );
+        }
+      } else {
+        response = await ApiService.put(
+          ApiConstants.adminPosttestItem(editingId),
+          body: payload,
+        );
+        if (!response.success && response.statusCode == 404) {
+          response = await ApiService.put(
+            ApiConstants.adminPosttestItemLegacy(editingId),
+            body: payload,
+          );
+        }
+      }
     }
 
     isSaving.value = false;
 
     if (response.success) {
-      if (kind == AssessmentKind.pretest && moduleId != null) {
-        selectedModuleId.value = moduleId;
-        await fetchPretestQuestions(moduleId, forceRefresh: true);
+      if (kind == AssessmentKind.pretest) {
+        await fetchPretestQuestions(forceRefresh: true);
       } else {
         await fetchPosttestQuestions(forceRefresh: true);
       }
@@ -253,7 +293,8 @@ class AdminAssessmentController extends GetxController {
     }
 
     formErrorMessage.value =
-        response.message ?? 'Gagal menyimpan soal. Periksa koneksi lalu coba lagi.';
+        response.message ??
+        'Gagal menyimpan soal. Periksa koneksi lalu coba lagi.';
     return false;
   }
 
@@ -261,16 +302,25 @@ class AdminAssessmentController extends GetxController {
     if (deletingQuestionId.value != null) return false;
     deletingQuestionId.value = question.id;
 
-    final ApiResponse<dynamic> response;
+    ApiResponse<dynamic> response;
     if (question.kind == AssessmentKind.pretest) {
-      final moduleId = question.moduleId ?? selectedModuleId.value ?? 0;
       response = await ApiService.delete(
-        ApiConstants.adminModulePretestItem(moduleId, question.id),
+        ApiConstants.adminPretestItem(question.id),
       );
+      if (!response.success && response.statusCode == 404) {
+        response = await ApiService.delete(
+          ApiConstants.adminPretestItemLegacy(question.id),
+        );
+      }
     } else {
       response = await ApiService.delete(
         ApiConstants.adminPosttestItem(question.id),
       );
+      if (!response.success && response.statusCode == 404) {
+        response = await ApiService.delete(
+          ApiConstants.adminPosttestItemLegacy(question.id),
+        );
+      }
     }
 
     deletingQuestionId.value = null;
@@ -281,28 +331,110 @@ class AdminAssessmentController extends GetxController {
       } else {
         posttestQuestions.removeWhere((q) => q.id == question.id);
       }
-      Get.snackbar(
-        'Soal Dihapus',
-        question.kind == AssessmentKind.pretest
+      showAdminSnackbar(
+        title: 'Soal Dihapus',
+        message: question.kind == AssessmentKind.pretest
             ? 'Soal Pre-Test berhasil dihapus.'
             : 'Soal Post-Test berhasil dihapus.',
         backgroundColor: AppTheme.success,
-        colorText: Colors.white,
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
       );
       return true;
     }
 
-    Get.snackbar(
-      'Gagal Menghapus',
-      response.message ?? 'Soal gagal dihapus. Silakan coba lagi.',
+    showAdminSnackbar(
+      title: 'Gagal Menghapus',
+      message: response.message ?? 'Soal gagal dihapus. Silakan coba lagi.',
       backgroundColor: AppTheme.error,
-      colorText: Colors.white,
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(16),
     );
     return false;
+  }
+
+  Future<void> downloadQuestionTemplate(AssessmentKind kind) async {
+    if (isDownloadingTemplate.value) return;
+    isDownloadingTemplate.value = true;
+
+    final endpoint = kind == AssessmentKind.pretest
+        ? ApiConstants.adminPretestTemplate
+        : ApiConstants.adminPosttestTemplate;
+    final defaultName = kind == AssessmentKind.pretest
+        ? 'Template_Soal_PreTest_SIKERA.xlsx'
+        : 'Template_Soal_PostTest_SIKERA.xlsx';
+
+    final response = await ApiService.getBytes(
+      endpoint,
+      accept:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    isDownloadingTemplate.value = false;
+
+    if (!response.success || response.bytes == null) {
+      showAdminSnackbar(
+        title: 'Gagal Mengunduh',
+        message: response.message ?? 'Template Excel soal gagal diunduh.',
+        backgroundColor: AppTheme.error,
+      );
+      return;
+    }
+
+    final saved = await AdminFileHelper.saveExcel(
+      fileName: response.filename ?? defaultName,
+      bytes: response.bytes!,
+    );
+    if (saved.canceled) return;
+
+    showAdminSnackbar(
+      title: saved.success ? 'Template Disimpan' : 'Gagal Menyimpan',
+      message: saved.success
+          ? 'Berkas disimpan: ${saved.location ?? defaultName}'
+          : (saved.error ?? 'Template tidak dapat disimpan.'),
+      backgroundColor: saved.success ? AppTheme.success : AppTheme.error,
+    );
+  }
+
+  Future<AdminImportResult?> importQuestionsExcel(
+    AssessmentKind kind, {
+    required PickedAdminFile file,
+    required bool overwrite,
+  }) async {
+    if (isImportingExcel.value) return null;
+    isImportingExcel.value = true;
+    formErrorMessage.value = '';
+
+    final endpoint = kind == AssessmentKind.pretest
+        ? ApiConstants.adminPretestImport
+        : ApiConstants.adminPosttestImport;
+
+    final response = await ApiService.multipart(
+      endpoint,
+      fields: {'overwrite': overwrite ? '1' : '0'},
+      files: [
+        MultipartFileData(
+          field: 'excel_file',
+          bytes: file.bytes,
+          filename: file.name,
+        ),
+      ],
+    );
+    isImportingExcel.value = false;
+
+    if (response.success) {
+      if (kind == AssessmentKind.pretest) {
+        await fetchPretestQuestions(forceRefresh: true);
+      } else {
+        await fetchPosttestQuestions(forceRefresh: true);
+      }
+      final stats = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : const <String, dynamic>{};
+      return AdminImportResult(
+        message: response.message ?? 'Impor soal Excel berhasil.',
+        stats: stats,
+      );
+    }
+
+    formErrorMessage.value =
+        response.message ?? 'Berkas Excel soal gagal diimpor.';
+    return null;
   }
 
   List<dynamic>? _extractList(
@@ -341,13 +473,18 @@ class AdminAssessmentController extends GetxController {
       adminTopicQuiz.value = null;
     }
 
-    final response = await ApiService.get(ApiConstants.moduleDetail(moduleId));
+    var response = await ApiService.get(ApiConstants.adminModuleItem(moduleId));
+    if (!response.success && response.statusCode == 404) {
+      response = await ApiService.get(ApiConstants.moduleDetail(moduleId));
+    }
     isLoadingQuizTopics.value = false;
 
-    if (response.success && response.data is Map<String, dynamic>) {
-      final detail = ModuleDetailModel.fromJson(
-        response.data as Map<String, dynamic>,
-      );
+    if (response.success && response.data is Map) {
+      final map = Map<String, dynamic>.from(response.data as Map);
+      final source = map['module'] is Map
+          ? Map<String, dynamic>.from(map['module'] as Map)
+          : map;
+      final detail = ModuleDetailModel.fromJson(source);
       topicQuizTopics.value = detail.topics;
       if (detail.topics.isEmpty) {
         selectedQuizTopicId.value = null;
@@ -459,24 +596,19 @@ class AdminAssessmentController extends GetxController {
 
     if (response.success) {
       adminTopicQuiz.value = null;
-      Get.snackbar(
-        'Kuis Dihapus',
-        'Kuis materi berhasil dihapus dari submateri ini.',
+      showAdminSnackbar(
+        title: 'Kuis Dihapus',
+        message: 'Kuis materi berhasil dihapus dari submateri ini.',
         backgroundColor: AppTheme.success,
-        colorText: Colors.white,
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
       );
       return true;
     }
 
-    Get.snackbar(
-      'Gagal Menghapus',
-      response.message ?? 'Kuis materi gagal dihapus. Silakan coba lagi.',
+    showAdminSnackbar(
+      title: 'Gagal Menghapus',
+      message:
+          response.message ?? 'Kuis materi gagal dihapus. Silakan coba lagi.',
       backgroundColor: AppTheme.error,
-      colorText: Colors.white,
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(16),
     );
     return false;
   }

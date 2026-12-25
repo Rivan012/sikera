@@ -8,10 +8,16 @@ import '../theme/app_theme.dart';
 /// period logs, and BMI analyses. Automatically flips from cover to result
 /// once, supports manual flip by tap or keyboard, and honors reduced motion.
 class CompletionFlipCard extends StatefulWidget {
+  /// Default width-to-height aspect ratio matching the 1250x850 cover artwork.
+  static const double defaultAspectRatio = 1250 / 850;
+
   final IconData frontIcon;
   final String? frontEyebrow;
   final String frontTitle;
   final String? frontSubtitle;
+  final String? frontImageAsset;
+  final Color? frontImageBackgroundColor;
+  final double aspectRatio;
   final Widget backChild;
   final Color? accentColor;
   final Color? backSurfaceColor;
@@ -27,6 +33,9 @@ class CompletionFlipCard extends StatefulWidget {
     this.frontEyebrow,
     required this.frontTitle,
     this.frontSubtitle,
+    this.frontImageAsset,
+    this.frontImageBackgroundColor,
+    this.aspectRatio = defaultAspectRatio,
     required this.backChild,
     this.accentColor,
     this.backSurfaceColor,
@@ -179,72 +188,102 @@ class _CompletionFlipCardState extends State<CompletionFlipCard>
                 ),
               ];
 
-        final frontFace = _buildFrontFace(context, isDark: isDark, accent: accent);
-        final backFace = _buildBackFace(
-          context,
-          isDark: isDark,
-          accent: accent,
-          surface: backSurface,
-          border: backBorder,
-        );
+        final card = LayoutBuilder(
+          builder: (context, constraints) {
+            final minHeight = constraints.hasBoundedWidth && widget.aspectRatio > 0
+                ? constraints.maxWidth / widget.aspectRatio
+                : 0.0;
+            final frontFace = _buildFrontFace(
+              context,
+              isDark: isDark,
+              accent: accent,
+              minHeight: minHeight,
+            );
+            final backFace = _buildBackFace(
+              context,
+              isDark: isDark,
+              accent: accent,
+              surface: backSurface,
+              border: backBorder,
+              minHeight: minHeight,
+            );
 
-        final card = Transform.scale(
-          scale: scale,
-          child: Transform(
-            alignment: Alignment.center,
-            transform: matrix,
-            child: Semantics(
-              button: true,
-              hint: 'Ketuk untuk membalik kartu',
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                child: InkWell(
-                  key: const ValueKey('completion-flip-card-toggle'),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                  onTap: _toggleFlip,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
+            return Transform.scale(
+              scale: scale,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: matrix,
+                child: Semantics(
+                  button: true,
+                  hint: 'Ketuk untuk membalik kartu',
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+                    child: InkWell(
+                      key: const ValueKey('completion-flip-card-toggle'),
                       borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                      boxShadow: dynamicShadow,
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Keep both faces in layout sizing so neither can overflow.
-                        IgnorePointer(
-                          ignoring: !showBack,
-                          child: ExcludeSemantics(
-                            excluding: !showBack,
-                            child: Visibility(
-                              visible: showBack,
-                              maintainSize: true,
-                              maintainAnimation: true,
-                              maintainState: true,
-                              child: backFace,
-                            ),
-                          ),
+                      onTap: _toggleFlip,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+                          boxShadow: dynamicShadow,
                         ),
-                        IgnorePointer(
-                          ignoring: showBack,
-                          child: ExcludeSemantics(
-                            excluding: showBack,
-                            child: Visibility(
-                              visible: !showBack,
-                              maintainSize: true,
-                              maintainAnimation: true,
-                              maintainState: true,
-                              child: frontFace,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Keep both faces in layout sizing so neither can overflow.
+                            IgnorePointer(
+                              ignoring: !showBack,
+                              child: ExcludeSemantics(
+                                excluding: !showBack,
+                                child: Visibility(
+                                  visible: showBack,
+                                  maintainSize: true,
+                                  maintainAnimation: true,
+                                  maintainState: true,
+                                  child: backFace,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (widget.frontImageAsset != null)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  ignoring: showBack,
+                                  child: ExcludeSemantics(
+                                    excluding: showBack,
+                                    child: Visibility(
+                                      visible: !showBack,
+                                      maintainSize: true,
+                                      maintainAnimation: true,
+                                      maintainState: true,
+                                      child: frontFace,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              IgnorePointer(
+                                ignoring: showBack,
+                                child: ExcludeSemantics(
+                                  excluding: showBack,
+                                  child: Visibility(
+                                    visible: !showBack,
+                                    maintainSize: true,
+                                    maintainAnimation: true,
+                                    maintainState: true,
+                                    child: frontFace,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
 
         if (!widget.showBurst || _reduceMotion || _burstController.value == 0) {
@@ -279,7 +318,78 @@ class _CompletionFlipCardState extends State<CompletionFlipCard>
     BuildContext context, {
     required bool isDark,
     required Color accent,
+    required double minHeight,
   }) {
+    final imageAsset = widget.frontImageAsset;
+    if (imageAsset != null) {
+      final semanticLabel = [
+        if (widget.frontEyebrow != null &&
+            widget.frontEyebrow!.trim().isNotEmpty)
+          widget.frontEyebrow!.trim(),
+        widget.frontTitle.trim(),
+        if (widget.frontSubtitle != null &&
+            widget.frontSubtitle!.trim().isNotEmpty)
+          widget.frontSubtitle!.trim(),
+      ].join('. ');
+      final bgColor =
+          widget.frontImageBackgroundColor ?? const Color(0xFFC6F2F5);
+
+      return Semantics(
+        image: true,
+        label: semanticLabel,
+        child: Container(
+          key: const ValueKey('completion-flip-front'),
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+            border: Border.all(
+              color: isDark
+                  ? AppTheme.borderDark
+                  : AppTheme.strongBorderLight,
+              width: 1.2,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final hasSize =
+                  constraints.maxWidth > 0 && constraints.maxHeight > 0;
+              final cardRatio = hasSize
+                  ? constraints.maxWidth / constraints.maxHeight
+                  : widget.aspectRatio;
+              final useCover = (cardRatio - widget.aspectRatio).abs() <= 0.14;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFFC6F2F5),
+                          Color(0xFFD8F6FA),
+                          Color(0xFFEDF9FD),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Image.asset(
+                    imageAsset,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: useCover ? BoxFit.cover : BoxFit.contain,
+                    alignment: Alignment.center,
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    }
+
     final gradientColors = isDark
         ? const [Color(0xFF0B2E46), Color(0xFF005B8A), Color(0xFF0077B6)]
         : const [AppTheme.primary900, AppTheme.primary700, AppTheme.primary500];
@@ -287,6 +397,8 @@ class _CompletionFlipCardState extends State<CompletionFlipCard>
     return Container(
       key: const ValueKey('completion-flip-front'),
       width: double.infinity,
+      constraints: minHeight > 0 ? BoxConstraints(minHeight: minHeight) : null,
+      alignment: Alignment.center,
       padding: widget.padding,
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -377,6 +489,7 @@ class _CompletionFlipCardState extends State<CompletionFlipCard>
     required Color accent,
     required Color surface,
     required Color border,
+    required double minHeight,
   }) {
     final hintColor = isDark
         ? AppTheme.textSecondaryDark
@@ -384,6 +497,9 @@ class _CompletionFlipCardState extends State<CompletionFlipCard>
 
     return Container(
       key: const ValueKey('completion-flip-back'),
+      width: double.infinity,
+      constraints: minHeight > 0 ? BoxConstraints(minHeight: minHeight) : null,
+      alignment: Alignment.center,
       padding: widget.padding,
       decoration: BoxDecoration(
         color: surface,

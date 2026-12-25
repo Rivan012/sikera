@@ -45,13 +45,26 @@ class TopicPage extends GetView<EducationController> {
       ),
       body: Obx(() {
         final activeModule = controller.currentModule.value;
+        final topicLock = controller.topicLockReason.value;
         final needsPretest =
-            activeModule != null &&
-            activeModule.id == moduleId &&
-            !activeModule.hasPretest;
+            topicLock == ModuleLockReason.pretestRequired ||
+            (activeModule != null &&
+                activeModule.id == moduleId &&
+                (activeModule.isLockedForPretest ||
+                    (!activeModule.isLocked &&
+                        !activeModule.hasPretest &&
+                        !controller
+                            .effectivePretestStatus
+                            .hasCompletedPretest)));
+        final lockedByPreviousModule =
+            topicLock == ModuleLockReason.previousModuleIncomplete ||
+            (activeModule != null &&
+                activeModule.id == moduleId &&
+                activeModule.isLockedForPreviousModule);
 
         if (needsPretest) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
+          final lockMsg = controller.topicLockMessage.value.trim();
           return SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -79,7 +92,9 @@ class TopicPage extends GetView<EducationController> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Selesaikan Pre-Test Modul ${activeModule.moduleNumber} terlebih dahulu sebelum membaca submateri ini.',
+                        lockMsg.isNotEmpty
+                            ? lockMsg
+                            : 'Selesaikan Pre-Test awal satu kali terlebih dahulu sebelum membaca materi ini.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14,
@@ -101,6 +116,86 @@ class TopicPage extends GetView<EducationController> {
                         icon: const Icon(Icons.assignment_outlined),
                         label: const Text('Mulai Pre-Test Sekarang'),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (lockedByPreviousModule) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final reqNum =
+              controller.topicRequiredModuleNumber.value ??
+              activeModule?.effectiveRequiredModuleNumber ??
+              1;
+          final reqId =
+              controller.topicRequiredModuleId.value ??
+              activeModule?.requiredModuleId ??
+              controller.resolvedModules
+                  .firstWhereOrNull((m) => m.moduleNumber == reqNum)
+                  ?.id;
+          final lockMsg = controller.topicLockMessage.value.trim();
+
+          return SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    key: const ValueKey('topic-previous-module-lock-view'),
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 48,
+                        color: isDark
+                            ? AppTheme.primary200
+                            : AppTheme.primary700,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Modul Masih Terkunci',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        lockMsg.isNotEmpty
+                            ? lockMsg
+                            : 'Selesaikan seluruh subbab pada Modul $reqNum terlebih dahulu sebelum membaca materi ini.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.5,
+                          color: isDark
+                              ? AppTheme.textSecondaryDark
+                              : AppTheme.textSecondaryLight,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (reqId != null && reqId > 0)
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            controller.fetchModuleDetail(reqId);
+                            Get.offNamed(
+                              Routes.EDUCATION_MODULE_DETAIL,
+                              arguments: reqId,
+                            );
+                          },
+                          icon: const Icon(Icons.menu_book_rounded),
+                          label: Text('Buka Modul $reqNum'),
+                        )
+                      else
+                        ElevatedButton(
+                          onPressed: () => Get.back(),
+                          child: const Text('Kembali ke Modul'),
+                        ),
                     ],
                   ),
                 ),

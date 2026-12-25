@@ -86,6 +86,29 @@ class AdminQuestionCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                  )
+                else if (question.answerFormat == 'likert')
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppTheme.softAccentSurfaceDark
+                          : AppTheme.primary50,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                    ),
+                    child: Text(
+                      'Skala Likert',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppTheme.primary200
+                            : AppTheme.primary700,
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -147,7 +170,10 @@ class AdminQuestionCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  option.text,
+                                  question.answerFormat == 'likert' &&
+                                          option.points != null
+                                      ? '${option.text} (${option.points} poin)'
+                                      : option.text,
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     height: 1.4,
@@ -175,6 +201,27 @@ class AdminQuestionCard extends StatelessWidget {
                     ),
                   ],
                 ],
+              ),
+            ],
+            if (question.explanation != null &&
+                question.explanation!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppTheme.elevatedSurfaceDark
+                      : AppTheme.pocketSurfaceLight,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                ),
+                child: Text(
+                  'Penjelasan: ${question.explanation}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: secondaryColor,
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 10),

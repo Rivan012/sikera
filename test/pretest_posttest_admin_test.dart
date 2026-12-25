@@ -14,6 +14,7 @@ import 'package:sikera/app/modules/education/education_controller.dart';
 import 'package:sikera/app/modules/education/education_tab.dart';
 import 'package:sikera/app/modules/education/module_detail_page.dart';
 import 'package:sikera/app/modules/education/posttest_page.dart';
+import 'package:sikera/app/modules/education/pretest_page.dart';
 import 'package:sikera/app/modules/education/topic_page.dart';
 import 'package:sikera/app/modules/home/home_controller.dart';
 import 'package:sikera/app/modules/main_nav/main_nav_controller.dart';
@@ -24,6 +25,8 @@ import 'package:sikera/app/routes/app_pages.dart';
 
 class _FakeEducationController extends EducationController {
   int? fetchedPretestModuleId;
+  int pretestFetches = 0;
+  int? fetchedDetailModuleId;
   bool fetchedGlobalPosttest = false;
   bool submittedGlobalPosttest = false;
 
@@ -35,10 +38,13 @@ class _FakeEducationController extends EducationController {
   Future<void> fetchModules({bool forceRefresh = false}) async {}
 
   @override
-  Future<void> fetchModuleDetail(int id) async {}
+  Future<void> fetchModuleDetail(int id) async {
+    fetchedDetailModuleId = id;
+  }
 
   @override
-  Future<void> fetchPretest(int moduleId) async {
+  Future<void> fetchPretest([int? moduleId]) async {
+    pretestFetches++;
     fetchedPretestModuleId = moduleId;
   }
 
@@ -57,40 +63,30 @@ class _FakeEducationController extends EducationController {
 }
 
 class _FakeAdminController extends AdminAssessmentController {
-  int? loadedModuleId;
+  int pretestLoads = 0;
   int posttestLoads = 0;
   bool shouldSaveSucceed = true;
   int? savedModuleId;
   AssessmentKind? savedKind;
+  String? savedAnswerFormat;
   String? savedText;
   String? savedCorrectAnswer;
   int? deletedId;
 
   @override
   Future<void> loadPretestTab({bool forceRefresh = false}) async {
-    if (modules.isNotEmpty && selectedModuleId.value == null) {
-      selectedModuleId.value = modules.first.id;
-    }
-    if (selectedModuleId.value != null) {
-      loadedModuleId = selectedModuleId.value;
-    }
+    pretestLoads++;
   }
 
   @override
   Future<void> fetchModules({bool forceRefresh = false}) async {}
 
   @override
-  Future<void> selectModule(int moduleId) async {
-    selectedModuleId.value = moduleId;
-    loadedModuleId = moduleId;
-  }
-
-  @override
-  Future<void> fetchPretestQuestions(
-    int moduleId, {
+  Future<void> fetchPretestQuestions({
+    int? moduleId,
     bool forceRefresh = false,
   }) async {
-    loadedModuleId = moduleId;
+    pretestLoads++;
   }
 
   @override
@@ -103,12 +99,15 @@ class _FakeAdminController extends AdminAssessmentController {
     required AssessmentKind kind,
     int? moduleId,
     int? editingId,
+    String answerFormat = 'multiple_choice',
     required String questionText,
     required List<QuestionOption> options,
     required String correctAnswer,
+    String? explanation,
   }) async {
     savedKind = kind;
     savedModuleId = moduleId;
+    savedAnswerFormat = answerFormat;
     savedText = questionText;
     savedCorrectAnswer = correctAnswer;
     if (!shouldSaveSucceed) {
@@ -255,7 +254,8 @@ void main() {
       final parsed = AdminQuestionModel.fromJson(
         {
           'id': 12,
-          'module_id': 2,
+          'module_target': null,
+          'answer_format': 'multiple_choice',
           'question_text': 'Contoh soal',
           'option_a': 'Satu',
           'option_b': 'Dua',
@@ -265,9 +265,94 @@ void main() {
       );
       expect(parsed.options.length, 2);
       expect(parsed.correctAnswer, 'B');
-      expect(parsed.toPayload()['module_id'], 2);
+      expect(parsed.moduleId, isNull);
+      expect(parsed.toPayload().containsKey('module_id'), isFalse);
       expect(parsed.toPayload()['type'], 'pretest');
+      expect(parsed.toPayload()['answer_format'], 'multiple_choice');
       expect(parsed.toPayload()['correct_answer'], 'B');
+
+      final likert = AdminQuestionModel.fromJson(
+        {
+          'id': 15,
+          'answer_format': 'likert',
+          'question_text': 'Saya memahami higienitas reproduksi.',
+        },
+        defaultKind: AssessmentKind.pretest,
+      );
+      expect(likert.answerFormat, 'likert');
+      expect(likert.options.length, 5);
+    });
+
+    test('Sequential module locking: Pre-Test 1x unlocks Modul 1, locks Modul 2+, ignores empty modules', () {
+      final rawModules = [
+        DashboardModuleModel(
+          id: 1,
+          moduleNumber: 1,
+          title: 'Modul 1',
+          totalTopics: 3,
+          completedTopics: 0,
+          progressPercentage: 0,
+          hasPretest: false,
+          hasPosttest: false,
+        ),
+        DashboardModuleModel(
+          id: 2,
+          moduleNumber: 2,
+          title: 'Modul Kosong',
+          totalTopics: 0,
+          completedTopics: 0,
+          progressPercentage: 0,
+          hasPretest: false,
+          hasPosttest: false,
+        ),
+        DashboardModuleModel(
+          id: 3,
+          moduleNumber: 3,
+          title: 'Modul 3',
+          totalTopics: 2,
+          completedTopics: 0,
+          progressPercentage: 0,
+          hasPretest: false,
+          hasPosttest: false,
+        ),
+      ];
+
+      // Before 1x Pre-Test: all modules locked with pretest_required.
+      final beforePretest = DashboardModuleModel.resolveSequentialLocks(
+        rawModules,
+        pretestStatus: const GlobalPretestStatus(hasCompletedPretest: false),
+      );
+      expect(beforePretest[0].isLockedForPretest, isTrue);
+      expect(beforePretest[2].isLockedForPretest, isTrue);
+
+      // After 1x Pre-Test (Modul 1 incomplete): Modul 1 unlocked, Modul 3 locked waiting for Modul 1.
+      final afterPretest = DashboardModuleModel.resolveSequentialLocks(
+        rawModules,
+        pretestStatus: const GlobalPretestStatus(
+          state: 'completed',
+          hasCompletedPretest: true,
+          score: 80,
+        ),
+      );
+      expect(afterPretest[0].isLocked, isFalse);
+      expect(afterPretest[2].isLockedForPreviousModule, isTrue);
+      expect(afterPretest[2].requiredModuleNumber, 1);
+
+      // After Modul 1 completed: empty Modul 2 does NOT block Modul 3.
+      final mod1Done = [
+        rawModules[0].copyWith(completedTopics: 3, progressPercentage: 100),
+        rawModules[1],
+        rawModules[2],
+      ];
+      final afterMod1 = DashboardModuleModel.resolveSequentialLocks(
+        mod1Done,
+        pretestStatus: const GlobalPretestStatus(
+          state: 'completed',
+          hasCompletedPretest: true,
+        ),
+      );
+      expect(afterMod1[0].isLocked, isFalse);
+      expect(afterMod1[2].isLocked, isFalse);
     });
   });
 
@@ -282,18 +367,20 @@ void main() {
 
     tearDown(Get.reset);
 
-    testWidgets('ModuleDetailPage gates materials behind Pre-Test when hasPretest is false', (
+    testWidgets('ModuleDetailPage gates materials behind 1x Pre-Test when Pre-Test not completed', (
       tester,
     ) async {
       edu.currentModule.value = ModuleDetailModel(
-        id: 2,
-        moduleNumber: 2,
-        title: 'Pubertas dan Perubahan Tubuh',
-        description: 'Pelajari perubahan tubuh pada masa remaja.',
+        id: 1,
+        moduleNumber: 1,
+        title: 'Anatomi dan Higienitas Reproduksi',
+        description: 'Pelajari organ reproduksi dan cara menjaganya.',
+        isLocked: true,
+        lockReason: ModuleLockReason.pretestRequired,
         hasPretest: false,
         hasPosttest: false,
         topics: [
-          TopicModel(id: 10, topicCode: '2.1', title: 'Submateri Rahasia', isLocked: true),
+          TopicModel(id: 10, topicCode: '1.1', title: 'Submateri Rahasia', isLocked: true),
         ],
       );
 
@@ -327,19 +414,145 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const ValueKey('pretest-gate-view')), findsOneWidget);
-        expect(find.text('Pre-Test Sebelum Mengakses Materi'), findsOneWidget);
+        expect(find.text('Pre-Test Awal Sebelum Belajar'), findsOneWidget);
         expect(find.text('Submateri Rahasia'), findsNothing);
-        expect(find.text('Post-Test & Peningkatan N-Gain'), findsNothing);
         expect(tester.takeException(), isNull);
       }
 
       final startBtn = find.byKey(const ValueKey('pretest-gate-start-btn'));
       expect(tester.getSize(startBtn).height, greaterThanOrEqualTo(48));
       await tester.ensureVisible(startBtn);
+      await tester.ensureVisible(startBtn);
       await tester.tap(startBtn);
       await tester.pumpAndSettle();
-      expect(edu.fetchedPretestModuleId, 2);
+      expect(edu.pretestFetches, 1);
       expect(Get.currentRoute, Routes.EDUCATION_PRETEST);
+    });
+
+    testWidgets('Module 2+ locks when previous module incomplete and unlocks navigation to required module', (
+      tester,
+    ) async {
+      edu.pretestStatus.value = const GlobalPretestStatus(
+        state: 'completed',
+        hasCompletedPretest: true,
+        hasSubmittedPretest: true,
+        isPretestUnlocked: false,
+        score: 85,
+      );
+      edu.modules.assignAll(_sampleModules(allCompleted: false));
+      edu.currentModule.value = ModuleDetailModel(
+        id: 2,
+        moduleNumber: 2,
+        title: 'Pubertas dan Perubahan Tubuh',
+        description: 'Pelajari perubahan tubuh pada masa remaja.',
+        isLocked: true,
+        lockReason: ModuleLockReason.previousModuleIncomplete,
+        requiredModuleId: 1,
+        requiredModuleNumber: 1,
+        requiredModuleTitle: 'Anatomi dan Higienitas Reproduksi',
+        hasPretest: true,
+        pretestScore: 85,
+        hasPosttest: false,
+        topics: [
+          TopicModel(id: 20, topicCode: '2.1', title: 'Subbab Modul 2', isLocked: true),
+        ],
+      );
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final dark in [false, true]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          GetMaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const ModuleDetailPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('module-locked-gate-view')),
+          findsOneWidget,
+        );
+        expect(find.text('Modul 2 Masih Terkunci'), findsOneWidget);
+        expect(find.textContaining('Modul 1'), findsWidgets);
+        expect(find.text('Subbab Modul 2'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+
+      final openPrevBtn = find.byKey(
+        const ValueKey('module-locked-open-prev-btn'),
+      );
+      expect(tester.getSize(openPrevBtn).height, greaterThanOrEqualTo(48));
+      await tester.ensureVisible(openPrevBtn);
+      await tester.tap(openPrevBtn);
+      await tester.pumpAndSettle();
+      expect(edu.fetchedDetailModuleId, 1);
+
+      // EducationTab renders 1x Pre-Test completed card (no retake CTA) & locked Modul 2 status.
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const EducationTab(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('global-pretest-card')), findsOneWidget);
+      expect(find.text('Skor Pre-Test: 85/100'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('start-global-pretest-btn')),
+        findsNothing,
+      );
+      expect(find.text('Terkunci · Selesaikan Modul 1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // PretestPage &TopicPage handle already_completed and previous_module_incomplete cleanly.
+      edu.isPretestAlreadyCompleted.value = true;
+      edu.questions.clear();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const PretestPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('pretest-already-completed-view')),
+        findsOneWidget,
+      );
+      expect(find.text('Pre-Test Awal Sudah Selesai'), findsOneWidget);
+
+      edu.topicLockReason.value = ModuleLockReason.previousModuleIncomplete;
+      edu.topicRequiredModuleId.value = 1;
+      edu.topicRequiredModuleNumber.value = 1;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const TopicPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('topic-previous-module-lock-view')),
+        findsOneWidget,
+      );
+      expect(find.text('Modul Masih Terkunci'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('TopicPage blocks reading when active module hasPretest is false', (
@@ -406,7 +619,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('global-posttest-card')), findsOneWidget);
+      final posttestCard = find.byKey(const ValueKey('global-posttest-card'));
+      await tester.scrollUntilVisible(posttestCard, 240);
+      await tester.pumpAndSettle();
+      expect(posttestCard, findsOneWidget);
       expect(find.text('Menunggu 3 Hari'), findsOneWidget);
       expect(find.textContaining('2 hari lagi'), findsOneWidget);
       expect(find.byKey(const ValueKey('start-global-posttest-btn')), findsNothing);
@@ -433,6 +649,7 @@ void main() {
         ),
       ]);
 
+      await tester.ensureVisible(startBtn);
       await tester.tap(startBtn);
       await tester.pumpAndSettle();
       expect(edu.fetchedGlobalPosttest, isTrue);
@@ -532,7 +749,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('AdminPretestPage switches modules, fits 320px 200% text, and deletes question', (
+    testWidgets('AdminPretestPage manages global 1x Pre-Test bank, fits 320px 200% text, and deletes question', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -558,6 +775,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Kelola Pre-Test'), findsOneWidget);
+        expect(find.text('Pre-Test Awal (Sebelum Modul 1)'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
 
@@ -575,11 +793,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('admin-pretest-module-2')));
-      await tester.pumpAndSettle();
-      expect(admin.loadedModuleId, 2);
-      expect(admin.selectedModuleId.value, 2);
 
       // Verify delete confirmation dialog works
       final deleteBtn = find.byKey(const ValueKey('delete-question-101'));
@@ -705,7 +918,7 @@ void main() {
       expect(admin.posttestLoads, greaterThan(beforeRetry));
       admin.posttestError.value = '';
 
-      // AdminPretestPage desktop two-pane layout (1024x900)
+      // AdminPretestPage desktop layout (1024x900)
       tester.view.physicalSize = const Size(1024, 900);
       await tester.pumpWidget(
         GetMaterialApp(
@@ -714,7 +927,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(VerticalDivider), findsOneWidget);
+      expect(find.text('Pre-Test Awal (Sebelum Modul 1)'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // AdminQuestionFormPage inline API error without closing + 320px 200% text
@@ -730,7 +943,6 @@ void main() {
                   () => const AdminQuestionFormPage(),
                   arguments: {
                     'kind': AssessmentKind.pretest,
-                    'moduleId': 1,
                   },
                 ),
                 child: const Text('Buka Form'),

@@ -532,7 +532,7 @@ class _AdminMenuSection extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: const Text(
-                  'Kelola soal Pre-Test berdasarkan masing-masing modul.',
+                  'Kelola bank soal Pre-Test awal sebelum mahasiswa mengakses Modul 1.',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Get.toNamed(Routes.ADMIN_PRETEST),
@@ -572,6 +572,114 @@ class _AdminMenuSection extends StatelessWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Get.toNamed(Routes.ADMIN_TOPIC_QUIZ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-dashboard-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.analytics_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Dashboard Riset Admin',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Ringkasan N-Gain, partisipasi, fakultas, dan evaluasi terbaru.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_DASHBOARD),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-users-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.people_outline_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Manajemen Pengguna',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Kelola akun mahasiswa dan admin aktif beserta ringkasan nilai.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_USERS),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-modules-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.library_books_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Modul & Subbab PDF',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Buat modul, banner SVG, subbab PDF, urutan, dan video YouTube.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_MODULES),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-evaluations-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.fact_check_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Analisis & Lembar Evaluasi',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Lihat rincian jawaban PG/Likert, statistik N-Gain, dan ekspor Excel.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_EVALUATIONS),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-ratings-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.star_outline_rounded,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Rating Aplikasi',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Pantau sebaran skor bintang dan kelola rating pengguna.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_RATINGS),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('profile-admin-hotlines-tile'),
+                minVerticalPadding: 12,
+                leading: Icon(
+                  Icons.local_hospital_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text(
+                  'Direktori Layanan & Rujukan',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Kelola kontak faskes, PPKS, dan konseling terverifikasi.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Get.toNamed(Routes.ADMIN_HOTLINES),
               ),
             ],
           ),

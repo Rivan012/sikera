@@ -151,6 +151,7 @@ class BmiPage extends GetView<SelfcareController> {
                     frontEyebrow: 'Kalkulator IMT',
                     frontTitle: 'Analisis IMT Siap!',
                     frontSubtitle: 'Membuka status gizi & saran...',
+                    frontImageAsset: 'assets/banner/imt_flipcard_cover.jpg',
                     accentColor: badgeColor,
                     backSurfaceColor: isDark
                         ? AppTheme.surfaceDark

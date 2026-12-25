@@ -112,6 +112,12 @@ class HomeController extends GetxController {
             Get.find<MainNavController>().syncUserRole(currentUser.value);
           }
         }
+        if (dashboardData.value?.pretestStatus != null &&
+            Get.isRegistered<EducationController>()) {
+          Get.find<EducationController>().applyServerPretestStatus(
+            dashboardData.value!.pretestStatus!,
+          );
+        }
         if (dashboardData.value?.posttestStatus != null) {
           if (Get.isRegistered<EducationController>()) {
             Get.find<EducationController>().applyDashboardPosttestStatus(

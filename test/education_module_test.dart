@@ -173,6 +173,38 @@ void main() {
         'material_description': '<p>Ringkasan &amp; catatan<br>penting</p>',
       });
       expect(topicHtmlDesc.materialDescription, 'Ringkasan & catatan\npenting');
+
+      final topicCompanionVideo = TopicModel.fromJson({
+        'id': 26,
+        'topic_code': '1.1',
+        'title': 'Pengenalan Anatomi',
+        'order_index': 1,
+        'format': 'pdf_flipbook',
+        'has_pdf': true,
+        'pdf_url': 'http://localhost:8000/api/v1/modules/1/topic/26/pdf',
+        'video': {
+          'position': 'middle',
+          'youtube_video_id': 'v3F4QW_h32M',
+          'youtube_embed_url': 'https://www.youtube.com/embed/v3F4QW_h32M',
+          'description': 'Ringkasan visual materi anatomi.',
+        },
+        'quiz': {
+          'position': 'end',
+          'total_questions': 2,
+        },
+      });
+      expect(topicCompanionVideo.hasPdf, isTrue);
+      expect(topicCompanionVideo.hasVideo, isTrue);
+      expect(topicCompanionVideo.hasVideoSource, isTrue);
+      expect(topicCompanionVideo.video?.position, TopicQuizPosition.middle);
+      expect(topicCompanionVideo.video?.triggerPage(5), 3);
+      expect(topicCompanionVideo.youtubeVideoId, 'v3F4QW_h32M');
+      expect(
+        topicCompanionVideo.materialDescription,
+        'Ringkasan visual materi anatomi.',
+      );
+      expect(topicCompanionVideo.hasQuiz, isTrue);
+      expect(topicCompanionVideo.quiz?.totalQuestions, 2);
     });
   });
 

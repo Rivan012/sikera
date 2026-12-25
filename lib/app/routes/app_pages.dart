@@ -3,11 +3,21 @@
 import 'package:get/get.dart';
 
 import '../modules/admin/admin_binding.dart';
+import '../modules/admin/admin_dashboard_page.dart';
+import '../modules/admin/admin_evaluation_detail_page.dart';
+import '../modules/admin/admin_evaluations_page.dart';
+import '../modules/admin/admin_hotlines_page.dart';
+import '../modules/admin/admin_module_detail_page.dart';
+import '../modules/admin/admin_modules_page.dart';
+import '../modules/admin/admin_posters_page.dart';
 import '../modules/admin/admin_posttest_page.dart';
 import '../modules/admin/admin_pretest_page.dart';
 import '../modules/admin/admin_question_form_page.dart';
+import '../modules/admin/admin_ratings_page.dart';
+import '../modules/admin/admin_sheets_page.dart';
 import '../modules/admin/admin_topic_quiz_form_page.dart';
 import '../modules/admin/admin_topic_quiz_page.dart';
+import '../modules/admin/admin_users_page.dart';
 import '../modules/auth/login/login_binding.dart';
 import '../modules/auth/login/login_page.dart';
 import '../modules/auth/register/register_binding.dart';
@@ -185,6 +195,26 @@ class AppPages {
       binding: ProfileBinding(),
     ),
     GetPage(
+      name: _Paths.ADMIN_DASHBOARD,
+      page: () => const AdminDashboardPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_USERS,
+      page: () => const AdminUsersPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_MODULES,
+      page: () => const AdminModulesPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_MODULE_DETAIL,
+      page: () => const AdminModuleDetailPage(),
+      binding: AdminBinding(),
+    ),
+    GetPage(
       name: _Paths.ADMIN_PRETEST,
       page: () => const AdminPretestPage(standalone: true),
       binding: AdminBinding(),
@@ -207,6 +237,36 @@ class AppPages {
     GetPage(
       name: _Paths.ADMIN_TOPIC_QUIZ_FORM,
       page: () => const AdminTopicQuizFormPage(),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_POSTERS,
+      page: () => const AdminPostersPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_EVALUATIONS,
+      page: () => const AdminEvaluationsPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_EVALUATION_DETAIL,
+      page: () => const AdminEvaluationDetailPage(),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_SHEETS,
+      page: () => const AdminSheetsPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_RATINGS,
+      page: () => const AdminRatingsPage(standalone: true),
+      binding: AdminBinding(),
+    ),
+    GetPage(
+      name: _Paths.ADMIN_HOTLINES,
+      page: () => const AdminHotlinesPage(standalone: true),
       binding: AdminBinding(),
     ),
   ];

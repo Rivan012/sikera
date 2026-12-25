@@ -378,7 +378,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('period-saved-flip-card')), findsOneWidget);
       expect(find.text('+10 Poin'), findsOneWidget);
-      expect(find.text('Mulai: 2026-12-01'), findsOneWidget);
+      expect(find.text('Mulai: 1 Dec 2026'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       final bmiKey = GlobalKey();

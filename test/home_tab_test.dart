@@ -242,9 +242,13 @@ void main() {
       expect(find.byType(ModuleBanner), findsOneWidget);
       await tapVisible(tester, find.byTooltip('Modul berikutnya'));
       expect(find.text('0 dari 4 submateri selesai'), findsOneWidget);
+      expect(
+        find.text('Terkunci · Selesaikan Modul 2 terlebih dahulu'),
+        findsOneWidget,
+      );
       await tapVisible(
         tester,
-        find.widgetWithText(ElevatedButton, 'Mulai Belajar'),
+        find.widgetWithText(ElevatedButton, 'Terkunci (Selesaikan Modul 2)'),
       );
       expect(Get.arguments, 3);
       Get.back();

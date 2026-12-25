@@ -33,11 +33,21 @@ abstract class Routes {
   static const TRIVIA = _Paths.TRIVIA;
   static const MYTH_FACT = _Paths.MYTH_FACT;
   static const PROFILE_EDIT = _Paths.PROFILE_EDIT;
+  static const ADMIN_DASHBOARD = _Paths.ADMIN_DASHBOARD;
+  static const ADMIN_USERS = _Paths.ADMIN_USERS;
+  static const ADMIN_MODULES = _Paths.ADMIN_MODULES;
+  static const ADMIN_MODULE_DETAIL = _Paths.ADMIN_MODULE_DETAIL;
   static const ADMIN_PRETEST = _Paths.ADMIN_PRETEST;
   static const ADMIN_POSTTEST = _Paths.ADMIN_POSTTEST;
   static const ADMIN_QUESTION_FORM = _Paths.ADMIN_QUESTION_FORM;
   static const ADMIN_TOPIC_QUIZ = _Paths.ADMIN_TOPIC_QUIZ;
   static const ADMIN_TOPIC_QUIZ_FORM = _Paths.ADMIN_TOPIC_QUIZ_FORM;
+  static const ADMIN_POSTERS = _Paths.ADMIN_POSTERS;
+  static const ADMIN_EVALUATIONS = _Paths.ADMIN_EVALUATIONS;
+  static const ADMIN_EVALUATION_DETAIL = _Paths.ADMIN_EVALUATION_DETAIL;
+  static const ADMIN_SHEETS = _Paths.ADMIN_SHEETS;
+  static const ADMIN_RATINGS = _Paths.ADMIN_RATINGS;
+  static const ADMIN_HOTLINES = _Paths.ADMIN_HOTLINES;
 }
 
 abstract class _Paths {
@@ -71,9 +81,19 @@ abstract class _Paths {
   static const TRIVIA = '/gamification/trivia';
   static const MYTH_FACT = '/gamification/myth-fact';
   static const PROFILE_EDIT = '/profile/edit';
+  static const ADMIN_DASHBOARD = '/admin/dashboard';
+  static const ADMIN_USERS = '/admin/users';
+  static const ADMIN_MODULES = '/admin/modules';
+  static const ADMIN_MODULE_DETAIL = '/admin/modules/detail';
   static const ADMIN_PRETEST = '/admin/pretest';
   static const ADMIN_POSTTEST = '/admin/posttest';
   static const ADMIN_QUESTION_FORM = '/admin/question-form';
   static const ADMIN_TOPIC_QUIZ = '/admin/topic-quiz';
   static const ADMIN_TOPIC_QUIZ_FORM = '/admin/topic-quiz-form';
+  static const ADMIN_POSTERS = '/admin/posters';
+  static const ADMIN_EVALUATIONS = '/admin/evaluations';
+  static const ADMIN_EVALUATION_DETAIL = '/admin/evaluations/detail';
+  static const ADMIN_SHEETS = '/admin/sheets';
+  static const ADMIN_RATINGS = '/admin/ratings';
+  static const ADMIN_HOTLINES = '/admin/hotlines';
 }

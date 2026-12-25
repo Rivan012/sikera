@@ -96,30 +96,94 @@ class ApiConstants {
   // Modules & Education
   static const String modules = '/modules';
   static String moduleDetail(int id) => '/modules/$id';
-  static String pretest(int id) => '/modules/$id/pretest';
   static String moduleBanner(int id) => '/modules/$id/banner';
   static String topic(int moduleId, int topicId) =>
       '/modules/$moduleId/topic/$topicId';
+  static String topicVideo(int moduleId, int topicId) =>
+      '/modules/$moduleId/topic/$topicId/video';
   static String topicQuiz(int moduleId, int topicId) =>
       '/modules/$moduleId/topic/$topicId/quiz';
   static String topicQuizAttempts(int moduleId, int topicId) =>
       '/modules/$moduleId/topic/$topicId/quiz/attempts';
   static String posttest(int id) => '/modules/$id/posttest';
 
-  // Global Post-Test (terbuka 3 hari setelah semua modul selesai)
+  // Global Pre-Test (1x di awal sebelum Modul 1)
+  static const String globalPretest = '/pretest';
+  static const String globalPretestStatus = '/pretest/status';
+
+  // Global Post-Test (terbuka 3 hari setelah semua modul aktif selesai)
   static const String globalPosttest = '/posttest';
   static const String globalPosttestStatus = '/posttest/status';
 
-  // Admin: Kelola Pre-Test (per modul) & Post-Test (terpisah)
-  static String adminModulePretests(int moduleId) =>
-      '/admin/modules/$moduleId/pretest';
-  static String adminModulePretestItem(int moduleId, int questionId) =>
-      '/admin/modules/$moduleId/pretest/$questionId';
-  static const String adminPosttests = '/admin/posttest';
-  static String adminPosttestItem(int questionId) =>
-      '/admin/posttest/$questionId';
+  // Admin: Dashboard
+  static const String adminDashboard = '/admin/dashboard';
+
+  // Admin: Manajemen Pengguna
+  static const String adminUsers = '/admin/users';
+  static String adminUserItem(int userId) => '/admin/users/$userId';
+
+  // Admin: Manajemen Modul, Subbab PDF, Banner, Kuis, & Video
+  static const String adminModules = '/admin/modules';
+  static String adminModuleItem(int moduleId) => '/admin/modules/$moduleId';
+  static const String adminModulesTemplate = '/admin/modules/template';
+  static const String adminModulesImport = '/admin/modules/import';
+  static const String adminModulesPreviewBanner =
+      '/admin/modules/preview-banner';
+  static String adminModuleBanner(int moduleId) =>
+      '/admin/modules/$moduleId/banner';
+  static String adminModuleTopics(int moduleId) =>
+      '/admin/modules/$moduleId/topics';
+  static String adminTopicsReorder(int moduleId) =>
+      '/admin/modules/$moduleId/topics/reorder';
+  static String adminModuleTopicItem(int moduleId, int topicId) =>
+      '/admin/modules/$moduleId/topic/$topicId';
   static String adminTopicQuiz(int moduleId, int topicId) =>
       '/admin/modules/$moduleId/topic/$topicId/quiz';
+  static String adminTopicVideo(int moduleId, int topicId) =>
+      '/admin/modules/$moduleId/topic/$topicId/video';
+
+  // Admin: Bank Soal Pre-Test & Post-Test Umum
+  static const String adminPretests = '/admin/pretest-questions';
+  static String adminPretestItem(int questionId) =>
+      '/admin/pretest-questions/$questionId';
+  static const String adminPretestTemplate =
+      '/admin/pretest-questions/template';
+  static const String adminPretestImport = '/admin/pretest-questions/import';
+  static const String adminPretestsLegacy = '/admin/pretest';
+  static String adminPretestItemLegacy(int questionId) =>
+      '/admin/pretest/$questionId';
+
+  static const String adminPosttests = '/admin/posttest-questions';
+  static String adminPosttestItem(int questionId) =>
+      '/admin/posttest-questions/$questionId';
+  static const String adminPosttestTemplate =
+      '/admin/posttest-questions/template';
+  static const String adminPosttestImport = '/admin/posttest-questions/import';
+  static const String adminPosttestsLegacy = '/admin/posttest';
+  static String adminPosttestItemLegacy(int questionId) =>
+      '/admin/posttest/$questionId';
+
+  // Admin: Poster Visual Kaspro
+  static const String adminPosters = '/admin/posters';
+  static String adminPosterItem(int posterId) => '/admin/posters/$posterId';
+
+  // Admin: Analisis & Lembar Jawaban Evaluasi
+  static const String adminEvaluations = '/admin/evaluations';
+  static String adminEvaluationDetail(int evaluationId) =>
+      '/admin/evaluations/$evaluationId';
+  static const String adminEvaluationsExport = '/admin/evaluations/export';
+
+  // Admin: Google Sheets & Log Sinkronisasi
+  static const String adminSheets = '/admin/sheets';
+
+  // Admin: Rating Aplikasi
+  static const String adminRatings = '/admin/ratings';
+  static String adminRatingItem(int ratingId) => '/admin/ratings/$ratingId';
+
+  // Admin: Direktori Layanan (Hotlines) & Endpoint Publik
+  static const String adminHotlines = '/admin/hotlines';
+  static String adminHotlineItem(int hotlineId) => '/admin/hotlines/$hotlineId';
+  static const String hotlines = '/hotlines';
 
   // Selfcare
   static const String selfcareSummary = '/selfcare/summary';

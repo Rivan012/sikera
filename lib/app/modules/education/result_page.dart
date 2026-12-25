@@ -14,6 +14,29 @@ class ResultPage extends GetView<EducationController> {
     Get.until((route) => route.settings.name == Routes.HOME);
   }
 
+  Widget _buildMetricRow({
+    required String label,
+    required String value,
+    TextStyle? valueStyle,
+  }) {
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontWeight: FontWeight.w500),
+        ),
+        Text(
+          value,
+          style: valueStyle ?? const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final args = Get.arguments is Map ? Get.arguments as Map : {};
@@ -80,7 +103,7 @@ class ResultPage extends GetView<EducationController> {
                             ? Icons.assignment_turned_in_rounded
                             : Icons.workspace_premium_rounded,
                         frontEyebrow: isPretest
-                            ? 'Pre-Test Modul'
+                            ? 'Pre-Test Awal'
                             : isGlobalPosttest
                             ? 'Evaluasi Akhir'
                             : 'Post-Test Modul',
@@ -90,6 +113,9 @@ class ResultPage extends GetView<EducationController> {
                             ? 'Post-Test Akhir Selesai!'
                             : 'Post-Test Selesai!',
                         frontSubtitle: 'Membuka hasil nilaimu...',
+                        frontImageAsset: isPretest
+                            ? 'assets/banner/pretest_flipcard_cover.jpg'
+                            : 'assets/banner/posttest_flipcard_cover.jpg',
                         accentColor: isDark
                             ? AppTheme.primary500
                             : AppTheme.primary700,
@@ -171,7 +197,7 @@ class ResultPage extends GetView<EducationController> {
                             const SizedBox(height: 6),
                             Text(
                               isPretest
-                                  ? 'Akses submateri telah dibuka. Silakan pelajari materi yang tersedia.'
+                                  ? 'Modul 1 kini telah dibuka. Selesaikan modul secara berurutan untuk membuka modul berikutnya.'
                                   : isGlobalPosttest
                                   ? 'Anda telah menyelesaikan seluruh modul dan Post-Test Akhir SIKERA.'
                                   : 'Anda telah menyelesaikan seluruh materi dan post-test modul ini.',
@@ -187,130 +213,54 @@ class ResultPage extends GetView<EducationController> {
                       ),
                       const SizedBox(height: 20),
 
-                      // Detail Nilai Card
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(18.0),
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Flexible(
-                                    child: Text(
-                                      'Nilai Diperoleh',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    scoreLabel,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                ],
+                              _buildMetricRow(
+                                label: 'Nilai Diperoleh',
+                                value: scoreLabel,
+                                valueStyle: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                ),
                               ),
                               if (!isPretest && pretestScore != null) ...[
                                 const Divider(height: 20),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Flexible(
-                                      child: Text(
-                                        'Nilai Pre-Test',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '$pretestScore / 100',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
+                                _buildMetricRow(
+                                  label: 'Nilai Pre-Test',
+                                  value: '$pretestScore / 100',
                                 ),
                                 const SizedBox(height: 8),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Flexible(
-                                      child: Text(
-                                        'Nilai Post-Test',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '$posttestScore / 100',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
+                                _buildMetricRow(
+                                  label: 'Nilai Post-Test',
+                                  value: '$posttestScore / 100',
                                 ),
                                 if (nGain != null) ...[
                                   const SizedBox(height: 8),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      const Flexible(
-                                        child: Text(
-                                          'Skor N-Gain',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        '$nGain (${category ?? '-'})',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: isDark
-                                              ? AppTheme.primary200
-                                              : AppTheme.primary700,
-                                        ),
-                                      ),
-                                    ],
+                                  _buildMetricRow(
+                                    label: 'Skor N-Gain',
+                                    value: '$nGain (${category ?? '-'})',
+                                    valueStyle: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? AppTheme.primary200
+                                          : AppTheme.primary700,
+                                    ),
                                   ),
                                 ],
                               ],
                               if (hasPoints) ...[
                                 const Divider(height: 20),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Flexible(
-                                      child: Text(
-                                        'Poin Kaspro Didapat',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '+$pointsEarned Poin',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: pointsColor,
-                                      ),
-                                    ),
-                                  ],
+                                _buildMetricRow(
+                                  label: 'Poin Kaspro Didapat',
+                                  value: '+$pointsEarned Poin',
+                                  valueStyle: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: pointsColor,
+                                  ),
                                 ),
                               ],
                             ],
@@ -326,12 +276,15 @@ class ResultPage extends GetView<EducationController> {
                               : Icons.home_rounded,
                         ),
                         onPressed: () {
-                          final int moduleId = args['moduleId'] is int
+                          final int rawModuleId = args['moduleId'] is int
                               ? args['moduleId'] as int
                               : (int.tryParse(
                                       args['moduleId']?.toString() ?? '',
                                     ) ??
                                     0);
+                          final int moduleId = rawModuleId > 0
+                              ? rawModuleId
+                              : (controller.firstActiveModuleId ?? 0);
                           controller.refreshAllProgress(
                             moduleId > 0 ? moduleId : null,
                           );

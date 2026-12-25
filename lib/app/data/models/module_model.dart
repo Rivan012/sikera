@@ -38,13 +38,19 @@ String topicHtmlToPlainText(String? content) {
 class QuestionOption {
   final String label;
   final String text;
+  final int? points;
 
-  QuestionOption({required this.label, required this.text});
+  QuestionOption({required this.label, required this.text, this.points});
 
   factory QuestionOption.fromJson(Map<String, dynamic> json) {
+    final rawPoints = json['points'] ?? json['score'] ?? json['weight'];
+    final parsedPoints = rawPoints is int
+        ? rawPoints
+        : int.tryParse(rawPoints?.toString() ?? '');
     return QuestionOption(
       label: json['label']?.toString() ?? '',
       text: json['text']?.toString() ?? '',
+      points: parsedPoints,
     );
   }
 
@@ -92,24 +98,40 @@ class QuestionModel {
   final int id;
   final String questionText;
   final List<QuestionOption> options;
+  final String answerFormat;
 
   QuestionModel({
     required this.id,
     required this.questionText,
     required this.options,
+    this.answerFormat = 'multiple_choice',
   });
 
+  static List<QuestionOption> defaultLikertOptions() => [
+    QuestionOption(label: '1', text: 'Sangat Tidak Setuju'),
+    QuestionOption(label: '2', text: 'Tidak Setuju'),
+    QuestionOption(label: '3', text: 'Ragu-ragu'),
+    QuestionOption(label: '4', text: 'Setuju'),
+    QuestionOption(label: '5', text: 'Sangat Setuju'),
+  ];
+
   factory QuestionModel.fromJson(Map<String, dynamic> json) {
-    List<QuestionOption> parsedOptions = [];
-    if (json['options'] is List) {
-      parsedOptions = (json['options'] as List)
-          .map((e) => QuestionOption.fromJson(e as Map<String, dynamic>))
-          .toList();
+    final rawFormat =
+        json['answer_format']?.toString().trim().toLowerCase() ?? '';
+    final normalizedFormat = rawFormat == 'likert'
+        ? 'likert'
+        : 'multiple_choice';
+    var parsedOptions = QuestionOption.parseList(json);
+    if (parsedOptions.isEmpty && normalizedFormat == 'likert') {
+      parsedOptions = defaultLikertOptions();
     }
     return QuestionModel(
-      id: json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 0,
+      id: json['id'] is int
+          ? json['id']
+          : int.tryParse(json['id'].toString()) ?? 0,
       questionText: json['question_text']?.toString() ?? '',
       options: parsedOptions,
+      answerFormat: normalizedFormat,
     );
   }
 }
@@ -396,11 +418,23 @@ class SubchapterGroup {
 
   bool get hasVideo => topics.any((t) => t.hasVideo || t.hasVideoSource);
 
-  bool get hasQuiz =>
-      topics.any((t) => t.hasQuiz || (t.quiz?.questions.isNotEmpty ?? false));
+  bool get hasQuiz => topics.any(
+    (t) =>
+        t.hasQuiz ||
+        (t.quiz != null &&
+            (t.quiz!.questions.isNotEmpty || t.quiz!.totalQuestions > 0)),
+  );
 
-  int get totalQuizQuestions =>
-      topics.fold<int>(0, (sum, t) => sum + (t.quiz?.questions.length ?? 0));
+  int get totalQuizQuestions => topics.fold<int>(
+    0,
+    (sum, t) =>
+        sum +
+        (t.quiz == null
+            ? 0
+            : (t.quiz!.totalQuestions > 0
+                  ? t.quiz!.totalQuestions
+                  : t.quiz!.questions.length)),
+  );
 
   bool get isCompleted =>
       topics.isNotEmpty && topics.every((t) => t.isCompleted);
@@ -431,10 +465,61 @@ class UnifiedTopicQuizEntry {
   });
 }
 
+class TopicVideoModel {
+  final int id;
+  final TopicQuizPosition position;
+  final String? youtubeVideoId;
+  final String? youtubeEmbedUrl;
+  final String? description;
+
+  const TopicVideoModel({
+    this.id = 0,
+    this.position = TopicQuizPosition.middle,
+    this.youtubeVideoId,
+    this.youtubeEmbedUrl,
+    this.description,
+  });
+
+  bool get hasSource =>
+      (youtubeVideoId?.trim().isNotEmpty ?? false) ||
+      (youtubeEmbedUrl?.trim().isNotEmpty ?? false);
+
+  int triggerPage(int totalPages) {
+    if (totalPages <= 1) return 1;
+    return switch (position) {
+      TopicQuizPosition.start => 1,
+      TopicQuizPosition.middle => (totalPages / 2).ceil(),
+      TopicQuizPosition.end => totalPages,
+    };
+  }
+
+  static TopicVideoModel? maybeFromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final source = map['video'] is Map
+        ? Map<String, dynamic>.from(map['video'] as Map)
+        : map;
+    final videoId = TopicModel._optionalText(source['youtube_video_id']);
+    final embedUrl = TopicModel._optionalText(source['youtube_embed_url']);
+    if (videoId == null && embedUrl == null) return null;
+    return TopicVideoModel(
+      id: source['id'] is int
+          ? source['id'] as int
+          : int.tryParse(source['id']?.toString() ?? '') ?? 0,
+      position: TopicQuizPosition.fromRaw(source['position']),
+      youtubeVideoId: videoId,
+      youtubeEmbedUrl: embedUrl,
+      description: TopicModel._parseMaterialDescription(source['description']),
+    );
+  }
+}
+
 class TopicModel {
   final int id;
   final String topicCode;
   final String title;
+  final int? orderIndex;
+  final TopicVideoModel? video;
   final String? youtubeVideoId;
   final String? youtubeEmbedUrl;
   final String? materialDescription;
@@ -448,6 +533,7 @@ class TopicModel {
   final bool hasQuiz;
 
   bool get hasVideoSource =>
+      (video?.hasSource ?? false) ||
       (youtubeVideoId?.trim().isNotEmpty ?? false) ||
       (youtubeEmbedUrl?.trim().isNotEmpty ?? false);
 
@@ -462,6 +548,8 @@ class TopicModel {
     required this.id,
     required this.topicCode,
     required this.title,
+    this.orderIndex,
+    this.video,
     this.youtubeVideoId,
     this.youtubeEmbedUrl,
     this.materialDescription,
@@ -474,7 +562,10 @@ class TopicModel {
     bool? hasPdf,
     bool? hasQuiz,
   }) : hasPdf = hasPdf ?? (pdfUrl?.trim().isNotEmpty ?? false),
-       hasQuiz = hasQuiz ?? (quiz != null && quiz.questions.isNotEmpty);
+       hasQuiz =
+           hasQuiz ??
+           (quiz != null &&
+               (quiz.questions.isNotEmpty || quiz.totalQuestions > 0));
 
   factory TopicModel.fromJson(Map<String, dynamic> json) {
     var content = json['content_html']?.toString();
@@ -482,7 +573,9 @@ class TopicModel {
     final file = json['file_url']?.toString().trim() ?? '';
     final fileType = json['mime_type'] ?? json['content_type'];
     if (pdf.isEmpty &&
-        (_isPdfPath(file) || fileType == 'application/pdf' || fileType == 'pdf')) {
+        (_isPdfPath(file) ||
+            fileType == 'application/pdf' ||
+            fileType == 'pdf')) {
       pdf = file;
     }
     final body = content?.trim() ?? '';
@@ -494,13 +587,15 @@ class TopicModel {
       for (final element in fragment.querySelectorAll(
         'a[href], iframe[src], embed[src], object[data]',
       )) {
-        final link = (element.attributes['href'] ??
-                element.attributes['src'] ??
-                element.attributes['data']!)
-            .trim();
+        final link =
+            (element.attributes['href'] ??
+                    element.attributes['src'] ??
+                    element.attributes['data']!)
+                .trim();
         if (link.isEmpty) continue;
         if (pdf.isEmpty &&
-            (_isPdfPath(link) || element.attributes['type'] == 'application/pdf')) {
+            (_isPdfPath(link) ||
+                element.attributes['type'] == 'application/pdf')) {
           pdf = link;
         }
         if (link == pdf) {
@@ -509,26 +604,42 @@ class TopicModel {
         }
       }
     }
-    final youtubeVideoId = _optionalText(json['youtube_video_id']);
-    final youtubeEmbedUrl = _optionalText(json['youtube_embed_url']);
-    final materialDescription = _parseMaterialDescription(
-      json['material_description'] ??
-          json['video_description'] ??
-          json['description'],
-    );
+    final parsedVideo = TopicVideoModel.maybeFromJson(json['video']);
+    final youtubeVideoId =
+        parsedVideo?.youtubeVideoId ?? _optionalText(json['youtube_video_id']);
+    final youtubeEmbedUrl =
+        parsedVideo?.youtubeEmbedUrl ??
+        _optionalText(json['youtube_embed_url']);
+    final materialDescription =
+        parsedVideo?.description ??
+        _parseMaterialDescription(
+          json['material_description'] ??
+              json['video_description'] ??
+              json['description'],
+        );
     final rawQuiz = json['quiz'];
     final parsedQuiz = rawQuiz is Map
         ? TopicQuizModel.fromJson(Map<String, dynamic>.from(rawQuiz))
         : null;
     final format = json['format']?.toString().trim().toLowerCase() ?? '';
     final resolvedQuiz =
-        parsedQuiz != null && parsedQuiz.questions.isNotEmpty
-            ? parsedQuiz
-            : null;
+        parsedQuiz != null &&
+            (parsedQuiz.questions.isNotEmpty ||
+                parsedQuiz.totalQuestions > 0 ||
+                parsedQuiz.id > 0)
+        ? parsedQuiz
+        : null;
+    final parsedOrder = json['order_index'] is int
+        ? json['order_index'] as int
+        : int.tryParse(json['order_index']?.toString() ?? '');
     return TopicModel(
-      id: json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 0,
+      id: json['id'] is int
+          ? json['id']
+          : int.tryParse(json['id'].toString()) ?? 0,
       topicCode: json['topic_code']?.toString() ?? '',
       title: json['title']?.toString() ?? '',
+      orderIndex: parsedOrder,
+      video: parsedVideo,
       youtubeVideoId: youtubeVideoId,
       youtubeEmbedUrl: youtubeEmbedUrl,
       materialDescription: materialDescription,
@@ -538,11 +649,20 @@ class TopicModel {
       isCompleted: json['is_completed'] == true,
       isLocked: json['is_locked'] == true,
       hasVideo:
+          parsedVideo != null ||
           json['has_video'] == true ||
           youtubeVideoId != null ||
           youtubeEmbedUrl != null,
-      hasPdf: json['has_pdf'] == true || pdf.isNotEmpty || format == 'pdf',
-      hasQuiz: json['has_quiz'] == true || resolvedQuiz != null,
+      hasPdf:
+          json['has_pdf'] == true ||
+          pdf.isNotEmpty ||
+          format == 'pdf' ||
+          format == 'pdf_flipbook',
+      hasQuiz:
+          json['has_quiz'] == true ||
+          (resolvedQuiz != null &&
+              (resolvedQuiz.questions.isNotEmpty ||
+                  resolvedQuiz.totalQuestions > 0)),
     );
   }
 
@@ -568,6 +688,157 @@ class TopicModel {
       (Uri.tryParse(value)?.path.toLowerCase().endsWith('.pdf') ?? false);
 }
 
+enum ModuleLockReason {
+  none,
+  pretestRequired,
+  previousModuleIncomplete;
+
+  String? get apiValue => switch (this) {
+    ModuleLockReason.none => null,
+    ModuleLockReason.pretestRequired => 'pretest_required',
+    ModuleLockReason.previousModuleIncomplete => 'previous_module_incomplete',
+  };
+
+  static ModuleLockReason fromRaw(
+    dynamic raw, {
+    bool isLocked = false,
+    bool hasPretest = true,
+    bool requiresPretestFlag = false,
+    bool requiresPreviousFlag = false,
+    int? requiredModuleId,
+    int? requiredModuleNumber,
+  }) {
+    final normalized = raw?.toString().trim().toLowerCase() ?? '';
+    if (normalized == 'pretest_required' || requiresPretestFlag) {
+      return ModuleLockReason.pretestRequired;
+    }
+    if (normalized == 'previous_module_incomplete' || requiresPreviousFlag) {
+      return ModuleLockReason.previousModuleIncomplete;
+    }
+    if (!isLocked) return ModuleLockReason.none;
+    if (!hasPretest) return ModuleLockReason.pretestRequired;
+    if (requiredModuleId != null || requiredModuleNumber != null) {
+      return ModuleLockReason.previousModuleIncomplete;
+    }
+    return ModuleLockReason.previousModuleIncomplete;
+  }
+}
+
+class GlobalPretestStatus {
+  final String state;
+  final bool hasCompletedPretest;
+  final bool hasSubmittedPretest;
+  final bool isPretestUnlocked;
+  final int? score;
+  final DateTime? submittedAt;
+  final String? submittedAtLabel;
+  final int totalQuestions;
+  final bool isFromServer;
+
+  const GlobalPretestStatus({
+    this.state = 'ready',
+    this.hasCompletedPretest = false,
+    this.hasSubmittedPretest = false,
+    this.isPretestUnlocked = true,
+    this.score,
+    this.submittedAt,
+    this.submittedAtLabel,
+    this.totalQuestions = 0,
+    this.isFromServer = false,
+  });
+
+  GlobalPretestStatus copyWith({
+    String? state,
+    bool? hasCompletedPretest,
+    bool? hasSubmittedPretest,
+    bool? isPretestUnlocked,
+    int? score,
+    DateTime? submittedAt,
+    String? submittedAtLabel,
+    int? totalQuestions,
+    bool? isFromServer,
+  }) {
+    return GlobalPretestStatus(
+      state: state ?? this.state,
+      hasCompletedPretest: hasCompletedPretest ?? this.hasCompletedPretest,
+      hasSubmittedPretest: hasSubmittedPretest ?? this.hasSubmittedPretest,
+      isPretestUnlocked: isPretestUnlocked ?? this.isPretestUnlocked,
+      score: score ?? this.score,
+      submittedAt: submittedAt ?? this.submittedAt,
+      submittedAtLabel: submittedAtLabel ?? this.submittedAtLabel,
+      totalQuestions: totalQuestions ?? this.totalQuestions,
+      isFromServer: isFromServer ?? this.isFromServer,
+    );
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString().trim());
+  }
+
+  static GlobalPretestStatus? maybeFromDynamic(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    if (map['pretest_status'] is Map) {
+      return GlobalPretestStatus.fromJson(
+        Map<String, dynamic>.from(map['pretest_status'] as Map),
+      );
+    }
+    if (map['data'] is Map) {
+      final inner = Map<String, dynamic>.from(map['data'] as Map);
+      if (inner['pretest_status'] is Map) {
+        return GlobalPretestStatus.fromJson(
+          Map<String, dynamic>.from(inner['pretest_status'] as Map),
+        );
+      }
+    }
+    const keys = [
+      'has_completed_pretest',
+      'has_submitted_pretest',
+      'is_pretest_unlocked',
+      'submitted_at',
+      'submitted_at_label',
+    ];
+    if (keys.any(map.containsKey)) {
+      return GlobalPretestStatus.fromJson(map);
+    }
+    return null;
+  }
+
+  factory GlobalPretestStatus.fromJson(Map<String, dynamic> json) {
+    final nested = json['pretest_status'];
+    final source = nested is Map
+        ? Map<String, dynamic>.from(nested)
+        : json;
+    final rawState = source['state']?.toString().trim().toLowerCase() ?? '';
+    final completed =
+        source['has_completed_pretest'] == true ||
+        source['has_submitted_pretest'] == true ||
+        rawState == 'completed' ||
+        rawState == 'done';
+    final submitted = source['has_submitted_pretest'] == true || completed;
+    final unlocked = source['is_pretest_unlocked'] is bool
+        ? source['is_pretest_unlocked'] as bool
+        : !completed;
+    final rawLabel = source['submitted_at_label']?.toString().trim();
+
+    return GlobalPretestStatus(
+      state: completed ? 'completed' : (rawState.isEmpty ? 'ready' : rawState),
+      hasCompletedPretest: completed,
+      hasSubmittedPretest: submitted,
+      isPretestUnlocked: unlocked,
+      score: _parseInt(source['score'] ?? source['pretest_score']),
+      submittedAt: parseApiDateTime(source['submitted_at']),
+      submittedAtLabel:
+          rawLabel != null && rawLabel.isNotEmpty ? rawLabel : null,
+      totalQuestions: _parseInt(source['total_questions']) ?? 0,
+      isFromServer: true,
+    );
+  }
+}
+
 class ModuleDetailModel {
   final int id;
   final int moduleNumber;
@@ -575,13 +846,32 @@ class ModuleDetailModel {
   final String? subtitle;
   final String? description;
   final String? bannerImage;
+  final String? estimatedTime;
   final bool isLocked;
+  final ModuleLockReason lockReason;
+  final int? requiredModuleId;
+  final int? requiredModuleNumber;
+  final String? requiredModuleTitle;
   final bool hasPretest;
+  final int? pretestScore;
   final bool allTopicsDone;
   final bool hasPosttest;
   final int? posttestScore;
   final double? nGain;
+  final GlobalPretestStatus? pretestStatus;
   final List<TopicModel> topics;
+
+  bool get isLockedForPretest =>
+      (isLocked && lockReason == ModuleLockReason.pretestRequired) ||
+      (!isLocked &&
+          !hasPretest &&
+          (pretestStatus == null || !pretestStatus!.hasCompletedPretest));
+
+  bool get isLockedForPreviousModule =>
+      isLocked && lockReason == ModuleLockReason.previousModuleIncomplete;
+
+  int get effectiveRequiredModuleNumber =>
+      requiredModuleNumber ?? (moduleNumber > 1 ? moduleNumber - 1 : 1);
 
   List<SubchapterGroup> get subchapters => groupSubchapters(topics);
 
@@ -638,14 +928,36 @@ class ModuleDetailModel {
     this.subtitle,
     this.description,
     this.bannerImage,
+    this.estimatedTime,
     this.isLocked = false,
+    ModuleLockReason? lockReason,
+    this.requiredModuleId,
+    this.requiredModuleNumber,
+    this.requiredModuleTitle,
     required this.hasPretest,
+    this.pretestScore,
     this.allTopicsDone = false,
     required this.hasPosttest,
     this.posttestScore,
     this.nGain,
+    this.pretestStatus,
     this.topics = const [],
-  });
+  }) : lockReason =
+           lockReason ??
+           ModuleLockReason.fromRaw(
+             null,
+             isLocked: isLocked,
+             hasPretest: hasPretest,
+             requiredModuleId: requiredModuleId,
+             requiredModuleNumber: requiredModuleNumber,
+           );
+
+  static int? _parseOptionalInt(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw.toString().trim());
+  }
 
   factory ModuleDetailModel.fromJson(Map<String, dynamic> json) {
     final mod = json['module'] is Map<String, dynamic>
@@ -663,30 +975,79 @@ class ModuleDetailModel {
     final rawNGain = json['n_gain'] ?? mod['n_gain'];
     double? parsedNGain;
     if (rawNGain != null) {
-      parsedNGain = rawNGain is num ? rawNGain.toDouble() : double.tryParse(rawNGain.toString());
+      parsedNGain = rawNGain is num
+          ? rawNGain.toDouble()
+          : double.tryParse(rawNGain.toString());
     }
 
-    final rawScore = json['posttest_score'] ?? mod['posttest_score'];
-    int? parsedScore;
-    if (rawScore != null) {
-      parsedScore = rawScore is int ? rawScore : int.tryParse(rawScore.toString());
-    }
+    final parsedPosttestScore = _parseOptionalInt(
+      json['posttest_score'] ?? mod['posttest_score'],
+    );
+    final parsedPretestStatus = GlobalPretestStatus.maybeFromDynamic(
+      json['pretest_status'] ?? mod['pretest_status'],
+    );
+    final parsedPretestScore = _parseOptionalInt(
+      json['pretest_score'] ??
+          mod['pretest_score'] ??
+          parsedPretestStatus?.score,
+    );
+    final hasPretest =
+        (parsedPretestStatus?.hasCompletedPretest ?? false) ||
+        json['has_pretest'] == true ||
+        mod['has_pretest'] == true;
+    final isLocked = json['is_locked'] == true || mod['is_locked'] == true;
+    final reqModuleId = _parseOptionalInt(
+      json['required_module_id'] ?? mod['required_module_id'],
+    );
+    final reqModuleNum = _parseOptionalInt(
+      json['required_module_number'] ?? mod['required_module_number'],
+    );
+    final rawReqTitle =
+        (json['required_module_title'] ?? mod['required_module_title'])
+            ?.toString()
+            .trim();
+    final rawLockReason = json['lock_reason'] ?? mod['lock_reason'];
 
     return ModuleDetailModel(
-      id: mod['id'] is int ? mod['id'] : int.tryParse(mod['id'].toString()) ?? 0,
+      id: mod['id'] is int
+          ? mod['id']
+          : int.tryParse(mod['id'].toString()) ?? 0,
       moduleNumber: mod['module_number'] is int
           ? mod['module_number']
           : int.tryParse(mod['module_number']?.toString() ?? '1') ?? 1,
       title: mod['title']?.toString() ?? '',
       subtitle: mod['subtitle']?.toString(),
-      description: mod['description']?.toString() ?? mod['subtitle']?.toString(),
-      bannerImage: mod['banner_image']?.toString() ?? json['banner_image']?.toString(),
-      isLocked: json['is_locked'] == true || mod['is_locked'] == true,
-      hasPretest: json['has_pretest'] == true || mod['has_pretest'] == true,
-      allTopicsDone: json['all_topics_done'] == true || mod['all_topics_done'] == true,
+      description:
+          mod['description']?.toString() ?? mod['subtitle']?.toString(),
+      bannerImage:
+          mod['banner_image']?.toString() ?? json['banner_image']?.toString(),
+      estimatedTime:
+          (mod['estimated_time'] ?? json['estimated_time'])?.toString(),
+      isLocked: isLocked,
+      lockReason: ModuleLockReason.fromRaw(
+        rawLockReason,
+        isLocked: isLocked,
+        hasPretest: hasPretest,
+        requiresPretestFlag:
+            json['requires_pretest'] == true || mod['requires_pretest'] == true,
+        requiresPreviousFlag:
+            json['requires_previous_module'] == true ||
+            mod['requires_previous_module'] == true,
+        requiredModuleId: reqModuleId,
+        requiredModuleNumber: reqModuleNum,
+      ),
+      requiredModuleId: reqModuleId,
+      requiredModuleNumber: reqModuleNum,
+      requiredModuleTitle:
+          rawReqTitle != null && rawReqTitle.isNotEmpty ? rawReqTitle : null,
+      hasPretest: hasPretest,
+      pretestScore: parsedPretestScore,
+      allTopicsDone:
+          json['all_topics_done'] == true || mod['all_topics_done'] == true,
       hasPosttest: json['has_posttest'] == true || mod['has_posttest'] == true,
-      posttestScore: parsedScore,
+      posttestScore: parsedPosttestScore,
       nGain: parsedNGain,
+      pretestStatus: parsedPretestStatus,
       topics: parsedTopics,
     );
   }

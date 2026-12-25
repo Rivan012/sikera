@@ -6,6 +6,12 @@ import '../../core/services/local_notification_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../data/models/user_model.dart';
 import '../admin/admin_assessment_controller.dart';
+import '../admin/controllers/admin_dashboard_controller.dart';
+import '../admin/controllers/admin_evaluations_controller.dart';
+import '../admin/controllers/admin_hotlines_controller.dart';
+import '../admin/controllers/admin_modules_controller.dart';
+import '../admin/controllers/admin_ratings_controller.dart';
+import '../admin/controllers/admin_users_controller.dart';
 import '../education/education_controller.dart';
 import '../home/home_controller.dart';
 import '../profile/profile_controller.dart';
@@ -14,7 +20,7 @@ class MainNavController extends GetxController {
   final currentIndex = 0.obs;
   final isAdmin = false.obs;
 
-  int get tabCount => isAdmin.value ? 4 : 3;
+  int get tabCount => isAdmin.value ? 9 : 3;
   int get profileTabIndex => isAdmin.value ? 3 : 2;
 
   @override
@@ -59,18 +65,57 @@ class MainNavController extends GetxController {
 
     try {
       if (isAdmin.value) {
-        if (clamped == 0 && Get.isRegistered<HomeController>()) {
-          Get.find<HomeController>().fetchDashboard(forceRefresh: true);
-        } else if (clamped == 1 && Get.isRegistered<AdminAssessmentController>()) {
-          Get.find<AdminAssessmentController>().loadPretestTab(
-            forceRefresh: true,
-          );
-        } else if (clamped == 2 && Get.isRegistered<AdminAssessmentController>()) {
-          Get.find<AdminAssessmentController>().fetchPosttestQuestions(
-            forceRefresh: true,
-          );
-        } else if (clamped == 3 && Get.isRegistered<ProfileController>()) {
-          Get.find<ProfileController>().fetchProfile(forceRefresh: true);
+        switch (clamped) {
+          case 0:
+            if (Get.isRegistered<AdminDashboardController>()) {
+              Get.find<AdminDashboardController>().fetchDashboard(
+                forceRefresh: true,
+              );
+            }
+          case 1:
+            if (Get.isRegistered<AdminAssessmentController>()) {
+              Get.find<AdminAssessmentController>().loadPretestTab(
+                forceRefresh: true,
+              );
+            }
+          case 2:
+            if (Get.isRegistered<AdminAssessmentController>()) {
+              Get.find<AdminAssessmentController>().fetchPosttestQuestions(
+                forceRefresh: true,
+              );
+            }
+          case 3:
+            if (Get.isRegistered<ProfileController>()) {
+              Get.find<ProfileController>().fetchProfile(forceRefresh: true);
+            }
+          case 4:
+            if (Get.isRegistered<AdminModulesController>()) {
+              Get.find<AdminModulesController>().fetchModules(
+                forceRefresh: true,
+              );
+            }
+          case 5:
+            if (Get.isRegistered<AdminUsersController>()) {
+              Get.find<AdminUsersController>().fetchUsers(forceRefresh: true);
+            }
+          case 6:
+            if (Get.isRegistered<AdminEvaluationsController>()) {
+              Get.find<AdminEvaluationsController>().fetchEvaluations(
+                forceRefresh: true,
+              );
+            }
+          case 7:
+            if (Get.isRegistered<AdminRatingsController>()) {
+              Get.find<AdminRatingsController>().fetchRatings(
+                forceRefresh: true,
+              );
+            }
+          case 8:
+            if (Get.isRegistered<AdminHotlinesController>()) {
+              Get.find<AdminHotlinesController>().fetchHotlines(
+                forceRefresh: true,
+              );
+            }
         }
       } else {
         if (clamped == 0 && Get.isRegistered<HomeController>()) {

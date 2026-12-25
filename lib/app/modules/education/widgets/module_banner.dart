@@ -10,7 +10,6 @@ class ModuleBanner extends StatefulWidget {
   static bool useStaticPlaceholderBanner = false;
   static const String staticPlaceholderAsset = 'assets/banner/banner.png';
 
-  @visibleForTesting
   static void clearCache() {
     _ModuleBannerState._svgCache.clear();
     _ModuleBannerState._rasterCache.clear();

@@ -40,6 +40,13 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
     });
   }
 
+  void _openRequiredModule(int targetId) {
+    setState(() {
+      moduleId = targetId;
+    });
+    controller.fetchModuleDetail(targetId);
+  }
+
   void _startGlobalPosttest() {
     controller.fetchGlobalPosttest();
     Get.toNamed(
@@ -94,8 +101,19 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                             horizontal: 16.0,
                             vertical: 16.0,
                           ),
-                          child: !module.hasPretest
+                          child: (module.isLockedForPretest ||
+                                  (!module.isLocked &&
+                                      !module.hasPretest &&
+                                      !controller
+                                          .effectivePretestStatus
+                                          .hasCompletedPretest))
                               ? _buildPretestGate(context, module, isDark)
+                              : module.isLocked
+                              ? _buildSequentialLockGate(
+                                  context,
+                                  module,
+                                  isDark,
+                                )
                               : _buildUnlockedModuleContent(
                                   context,
                                   module,
@@ -211,7 +229,7 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Pre-Test Sebelum Mengakses Materi',
+                          'Pre-Test Awal Sebelum Belajar',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -221,8 +239,8 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                         const SizedBox(height: 6),
                         Text(
                           topicCount > 0
-                              ? 'Kerjakan Pre-Test Modul ${module.moduleNumber} terlebih dahulu untuk membuka akses ke $topicCount submateri pada modul ini.'
-                              : 'Kerjakan Pre-Test Modul ${module.moduleNumber} terlebih dahulu sebelum mengakses materi pada modul ini.',
+                              ? 'Kerjakan Pre-Test awal satu kali terlebih dahulu untuk membuka Modul 1 ($topicCount submateri). Modul berikutnya terbuka berurutan setelah modul sebelumnya selesai.'
+                              : 'Kerjakan Pre-Test awal satu kali terlebih dahulu sebelum mengakses materi pembelajaran.',
                           style: TextStyle(
                             fontSize: 13.5,
                             height: 1.5,
@@ -256,7 +274,7 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Submateri akan langsung terbuka setelah Pre-Test dikumpulkan.',
+                        'Pre-Test hanya dikerjakan satu kali di awal sebelum Modul 1 dibuka.',
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.4,
@@ -272,8 +290,8 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                 key: const ValueKey('pretest-gate-start-btn'),
                 onPressed: () => _startPretest(module.id),
                 icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                label: Text(
-                  'Mulai Pre-Test Modul ${module.moduleNumber}',
+                label: const Text(
+                  'Mulai Pre-Test Awal',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -286,6 +304,205 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                   textAlign: TextAlign.center,
                 ),
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  Widget _buildSequentialLockGate(
+    BuildContext context,
+    ModuleDetailModel module,
+    bool isDark,
+  ) {
+    final headingColor = isDark
+        ? AppTheme.textPrimaryDark
+        : AppTheme.primary900;
+    final secondaryColor = isDark
+        ? AppTheme.textSecondaryDark
+        : AppTheme.textSecondaryLight;
+    final surfaceColor = isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight;
+    final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
+    final accentColor = isDark ? AppTheme.primary200 : AppTheme.primary700;
+    final reqNum = module.effectiveRequiredModuleNumber;
+    final reqTitle = module.requiredModuleTitle?.trim() ?? '';
+    final resolvedReqId =
+        module.requiredModuleId ??
+        controller.resolvedModules
+            .firstWhereOrNull((m) => m.moduleNumber == reqNum)
+            ?.id;
+
+    return Column(
+      key: const ValueKey('module-locked-gate-view'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          label: 'Modul ${module.moduleNumber}: ${module.title}',
+          image: true,
+          excludeSemantics: true,
+          child: ModuleBanner(
+            moduleId: module.id,
+            bannerImage: module.bannerImage,
+            moduleNumber: module.moduleNumber,
+            title: module.title,
+            useModuleFallback: true,
+            height: 165,
+            borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Modul ${module.moduleNumber}',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: accentColor,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          module.title,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            height: 1.25,
+            color: headingColor,
+          ),
+        ),
+        if (module.description != null && module.description!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            module.description!,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: secondaryColor,
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+            border: Border.all(color: borderColor, width: 1.2),
+            boxShadow: isDark ? null : AppTheme.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppTheme.softAccentSurfaceDark
+                          : AppTheme.primary50,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    ),
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      color: accentColor,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Modul ${module.moduleNumber} Masih Terkunci',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: headingColor,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          reqTitle.isNotEmpty
+                              ? 'Selesaikan seluruh subbab pada Modul $reqNum ($reqTitle) terlebih dahulu untuk membuka modul ini.'
+                              : 'Selesaikan seluruh subbab pada Modul $reqNum terlebih dahulu untuk membuka modul ini.',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.5,
+                            color: secondaryColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppTheme.elevatedSurfaceDark
+                      : AppTheme.pocketSurfaceLight,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: accentColor,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Modul dibuka berurutan agar materi dipelajari secara bertahap.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: secondaryColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              if (resolvedReqId != null && resolvedReqId > 0) ...[
+                ElevatedButton.icon(
+                  key: const ValueKey('module-locked-open-prev-btn'),
+                  onPressed: () => _openRequiredModule(resolvedReqId),
+                  icon: const Icon(Icons.menu_book_rounded, size: 20),
+                  label: Text(
+                    'Buka Modul $reqNum',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  key: const ValueKey('module-locked-back-btn'),
+                  onPressed: () => Get.back(),
+                  child: const Text(
+                    'Kembali ke Daftar Modul',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ] else
+                ElevatedButton(
+                  key: const ValueKey('module-locked-back-btn'),
+                  onPressed: () => Get.back(),
+                  child: const Text(
+                    'Kembali ke Daftar Modul',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
             ],
           ),
         ),
@@ -452,7 +669,7 @@ class _ModuleDetailPageState extends State<ModuleDetailPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Pre-Test modul tuntas, akses materi terbuka',
+                      'Pre-Test awal selesai, akses modul terbuka',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
