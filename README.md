@@ -10,7 +10,6 @@ Aplikasi ini menggabungkan materi pembelajaran, asesmen diri, pencatatan perawat
 - Pre-test, post-test, flipbook, dan video pembelajaran
 - Perhitungan siklus menstruasi, PBAC, dan indeks massa tubuh
 - Panduan kebersihan dan darah haid
-- Poster edukasi, studi kasus, forum, trivia, dan myth-fact
 - Profil pengguna, poin, serta kemajuan belajar
 - Dukungan tema terang dan gelap
 - Penyimpanan sesi login dan persetujuan kebijakan
